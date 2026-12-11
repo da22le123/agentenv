@@ -93,6 +93,9 @@ func agentenv(args []string) (code int) {
 		"__push": func([]string) { pushOnce() }, // internal: the background push started by a transaction
 	}
 	if f, ok := commands[c]; ok {
+		if strings.Contains(" apply add remove update undo restore approve deny mode sync ", " "+c+" ") {
+			defer lock()() // init takes it itself, once its directory exists
+		}
 		f(args)
 	} else {
 		fmt.Print(usage)
@@ -167,6 +170,19 @@ func must(out string, code int) string {
 }
 
 func ok(_ string, code int) bool { return code == 0 }
+
+// lock makes this the only command that changes the declaration or the environment: a second one waits here until
+// the first is done, then works on what the first left. Commands that only read (status, history, search) take no lock.
+// On a machine that is not initialised there is nothing to lock.
+func lock() (unlock func()) {
+	f, err := os.OpenFile(homeDir+"/lock", os.O_CREATE|os.O_RDWR, 0o666)
+	if err != nil {
+		return func() {}
+	}
+	for syscall.Flock(int(f.Fd()), syscall.LOCK_EX) == syscall.EINTR {
+	}
+	return func() { f.Close() }
+}
 
 func needInit() {
 	if !exists(decl + "/.git") {
@@ -402,11 +418,12 @@ func cmdInit(args []string) {
 			die("init: unknown option %s", args[0])
 		}
 	}
-	if exists(decl) {
-		die("already initialised at %s", decl)
-	}
 	if err := os.MkdirAll(homeDir, 0o777); err != nil {
 		die("%v", err)
+	}
+	defer lock()()
+	if exists(decl) {
+		die("already initialised at %s", decl)
 	}
 	exes := ""
 	for _, p := range pathExes() {
@@ -433,6 +450,7 @@ func cmdInit(args []string) {
 			os.RemoveAll(decl)
 			os.Remove(baseline)
 			os.Remove(homeDir + "/indexdb")
+			os.Remove(homeDir + "/lock")
 			os.Remove(homeDir) // only goes when it is empty
 			die("could not fetch the package index %s; nothing was initialised", channel)
 		}
