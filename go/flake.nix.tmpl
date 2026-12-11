@@ -1,0 +1,56 @@
+{
+  # Fixed file. The software itself is declared in software/, one JSON file per entry.
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/@CHANNEL@";
+  outputs = { self, nixpkgs }:
+    let
+      lib = nixpkgs.lib;
+      systems = [ "aarch64-linux" "x86_64-linux" "aarch64-darwin" "x86_64-darwin" ];
+      files = builtins.filter (lib.hasSuffix ".json") (builtins.attrNames (builtins.readDir ./software));
+      entries = map (f: builtins.fromJSON (builtins.readFile (./software + "/${f}"))
+                        // { name = lib.removeSuffix ".json" f; }) files;
+
+      # nixpkgs: empty rev follows the environment pin (flake.lock); a rev pins this package alone.
+      fromIndex = system: pkgs: e:
+        lib.getAttrFromPath (lib.splitString "." e.attr)
+          (if e.rev == "" then pkgs
+           else (builtins.getFlake "github:NixOS/nixpkgs/${e.rev}").legacyPackages.${system});
+
+      # url: a prebuilt binary, or an archive containing a file named like the entry.
+      fromUrl = pkgs: e:
+        let isArchive = builtins.match ".*\\.(tar\\.gz|tgz|tar\\.xz|tar\\.bz2|zip)" e.url != null;
+        in pkgs.stdenv.mkDerivation {
+          pname = e.name; version = "0";
+          src = pkgs.fetchurl { url = e.url; hash = e.hash; };
+          dontUnpack = !isArchive; sourceRoot = "."; dontConfigure = true; dontBuild = true;
+          nativeBuildInputs = lib.optional (lib.hasSuffix ".zip" e.url) pkgs.unzip
+            ++ lib.optional (e.patch == "yes") pkgs.autoPatchelfHook;
+          buildInputs = lib.optional (e.patch == "yes") pkgs.stdenv.cc.cc.lib;
+          installPhase = ''
+            mkdir -p $out/bin
+            ${if isArchive then ''
+              f=$(find . -type f -name ${lib.escapeShellArg e.name} | head -n1)
+              [ -n "$f" ] || { echo "no file named ${e.name} in the archive"; exit 1; }
+              install -m755 "$f" $out/bin/${e.name}
+            '' else ''
+              install -m755 $src $out/bin/${e.name}
+            ''}
+          '';
+        };
+
+      build = system: pkgs: e:
+        if e.kind == "nixpkgs" then fromIndex system pkgs e
+        else if e.kind == "url" then fromUrl pkgs e
+        else throw "unknown kind ${e.kind} in ${e.name}";
+
+      # a url entry is a binary for one system; on other systems it is left out
+      here = system: e: !(e ? system) || e.system == system;
+    in {
+      packages = lib.genAttrs systems (system:
+        let pkgs = nixpkgs.legacyPackages.${system}; in {
+          default = pkgs.buildEnv {
+            name = "agent-env";
+            paths = map (build system pkgs) (builtins.filter (here system) entries);
+          };
+        });
+    };
+}

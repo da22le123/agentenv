@@ -1,0 +1,98 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// The flake written by init must be the one in the script, byte for byte.
+func TestFlakeTemplateMatchesScript(t *testing.T) {
+	script, err := os.ReadFile("../agentenv")
+	if err != nil {
+		t.Skip("the bash script is not next to this directory")
+	}
+	_, rest, _ := strings.Cut(string(script), "flake=$(cat <<'NIX'\n")
+	want, _, _ := strings.Cut(rest, "NIX\n)")
+	if flakeTemplate != want {
+		t.Error("flake.nix.tmpl differs from the heredoc in ../agentenv")
+	}
+}
+
+func TestEntriesAreJSONAndReadBack(t *testing.T) {
+	for _, e := range []string{indexEntry("jq", ""), indexEntry("jq", strings.Repeat("a", 40)),
+		urlEntry("https://example.org/x.tar.gz", "sha256-abc=", "aarch64-linux", "no")} {
+		var m map[string]string
+		if err := json.Unmarshal([]byte(e), &m); err != nil {
+			t.Fatalf("%s: %v", e, err)
+		}
+		for k, v := range m {
+			if got := jvalue(e, k); got != v {
+				t.Errorf("%s: %s = %q, want %q", e, k, got, v)
+			}
+		}
+	}
+	if got := indexEntry("jq", ""); got != "{\"kind\":\"nixpkgs\",\"attr\":\"jq\",\"rev\":\"\"}\n" {
+		t.Errorf("index entry format changed: %q", got)
+	}
+	req := `{"op":"remove","what":"remove jq fd","by":"agent","at":"2026-12-11T10:00:00Z","names":"jq fd"}`
+	if jvalue(req, "names") != "jq fd" || jvalue(req, "name") != "" || jvalue(req, "op") != "remove" {
+		t.Error("request fields are not read back correctly")
+	}
+}
+
+func TestURLCheck(t *testing.T) {
+	for url, good := range map[string]bool{
+		"https://github.com/a/b/releases/download/v1/x": true, "http://github.com/x": false, "/tmp/x": false,
+		"https://localhost/x": false, "https://localhost:8443/x": false, "https://box.local/x": false, "https://10.0.0.5/x": false,
+		"https://192.168.1.2/x": false, "https://172.16.0.1/x": false, "https://172.32.0.1/x": true, "https://[::1]/x": false,
+		"https://100.example.org/x": true,
+	} {
+		if (urlProblem(url) == "") != good {
+			t.Errorf("%s: accepted = %v, want %v", url, !good, good)
+		}
+	}
+}
+
+func TestProgramsInArchive(t *testing.T) {
+	files := "pkg/\npkg/LICENSE\npkg/README.md\npkg/bin/\npkg/bin/tool\npkg/bin/helper\npkg/doc/tool.1"
+	if found, _ := programsIn(files, "tool"); !found {
+		t.Error("tool not found")
+	}
+	if found, others := programsIn(files, "other"); found || others != " tool helper" {
+		t.Errorf("got %v %q", found, others)
+	}
+}
+
+func TestRestoreEffect(t *testing.T) {
+	diff := "A\tsoftware/jq.json\nD\tsoftware/fd.json\nM\tsoftware/yq.json\nD\tsoftware/.keep\nR070\tsoftware/bat.json\tsoftware/lz4.json"
+	want := "  brings back jq\n  removes fd\n  puts yq back to its earlier version\n  puts lz4 back to its earlier version"
+	if got := restoreEffect(diff); got != want {
+		t.Errorf("got:\n%s", got)
+	}
+	if restoreEffect("") != "" {
+		t.Error("no difference must give no effect")
+	}
+}
+
+func TestVariants(t *testing.T) {
+	for name, want := range map[string][]string{
+		"nosuchpackage123": nil,
+		"p7zip-full":       {"p7zip"},
+		"rsvg-convert":     {"rsvg"},
+		"librsvg2-bin":     {"librsvg2", "rsvg2-bin"},
+		"JQ":               {"jq"},
+	} {
+		if got := variants(name); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: %v, want %v", name, got, want)
+		}
+	}
+}
+
+func TestGitBlobID(t *testing.T) { // `printf hello | git hash-object --stdin`
+	if got := gitBlobID("hello"); got != "b6fc4c620b67d95f953a5c1c1230aaab5db5a1b0" {
+		t.Error(got)
+	}
+}
