@@ -972,8 +972,9 @@ func cmdStatus([]string) {
 		}
 	}
 	base, err := os.ReadFile(baseline)
-	if err != nil {
-		die("%v", err)
+	if err != nil { // an empty baseline: everything counts, which is too much to list
+		fmt.Printf("undeclared executables on PATH: %d (no baseline was recorded on this machine, so every program on PATH counts; not listed)\n", len(pathExes()))
+		return
 	}
 	known := map[string]bool{}
 	for _, l := range strings.Split(string(base), "\n") {

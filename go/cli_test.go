@@ -726,6 +726,19 @@ func TestStatus(t *testing.T) { // cmd_status, path_exes
 	}
 }
 
+// Without the baseline file status still answers: the baseline counts as empty, and one line says so.
+// The script stops here (`comm` fails under set -e) after printing the first half.
+func TestStatusWithoutABaseline(t *testing.T) {
+	h := initHost(t, "")
+	os.WriteFile(h.path+"/one", nil, 0o755)
+	os.WriteFile(h.path+"/two", nil, 0o755)
+	os.Remove(h.home + "/baseline")
+	r := h.ok("", "status")
+	if !strings.HasSuffix(r.out, "\nundeclared executables on PATH: 2 (no baseline was recorded on this machine, so every program on PATH counts; not listed)\n") || r.err != "" {
+		t.Errorf("status:\n%s%s", r.out, r.err)
+	}
+}
+
 func TestBackupStatusPushAndSync(t *testing.T) { // push_once, push_bg, cmd_push, cmd_sync, the backup line of cmd_status
 	a := initHost(t, "")
 	a.run("", "push").wantFail(t, "agentenv: push failed\n") // no remote
