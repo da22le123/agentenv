@@ -149,7 +149,7 @@ func system(stderr io.Writer, name string, args ...string) (string, int) {
 		code = 127
 		if ee, ok := err.(*exec.ExitError); ok {
 			code = ee.ExitCode()
-		} else {
+		} else if stderr != nil { // the program could not be started at all
 			fmt.Fprintf(os.Stderr, "agentenv: %v\n", err)
 		}
 	}

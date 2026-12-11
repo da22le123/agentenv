@@ -112,3 +112,26 @@ func TestGitBlobID(t *testing.T) { // `printf hello | git hash-object --stdin`
 		t.Error(got)
 	}
 }
+
+// A program that is not installed: silent where the script says 2>/dev/null (unzip, tar, nix), a message otherwise.
+func TestMissingProgramIsQuietWhenErrorsAreHidden(t *testing.T) {
+	said := func(call func(string, ...string) (string, int)) string {
+		f, _ := os.Create(t.TempDir() + "/err")
+		old := os.Stderr
+		os.Stderr = f
+		out, code := call("/nonexistent/program", "x")
+		os.Stderr = old
+		f.Close()
+		if out != "" || code != 127 {
+			t.Errorf("got %q, exit %d", out, code)
+		}
+		b, _ := os.ReadFile(f.Name())
+		return string(b)
+	}
+	if got := said(quiet); got != "" {
+		t.Errorf("quiet call printed %q", got)
+	}
+	if got := said(run); !strings.HasPrefix(got, "agentenv: ") {
+		t.Errorf("visible call printed %q", got)
+	}
+}
