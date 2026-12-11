@@ -798,7 +798,7 @@ func cmdRestore(args []string) { // put the software back exactly as it was at a
 	if code != 0 {
 		die("no such version: %s (see the history for version ids)", args[0])
 	}
-	diff, _ := g("diff", "--name-status", "HEAD", v, "--", sw, "flake.lock", "flake.nix", "channel") // all that doRestore puts back
+	diff, _ := g("diff", "--name-status", "--no-renames", "HEAD", v, "--", sw, "flake.lock", "flake.nix", "channel") // all that doRestore puts back
 	effect := restoreEffect(diff)
 	if effect == "" {
 		fmt.Printf("the software is already as it was at %s; nothing to do\n", first(v, 7))

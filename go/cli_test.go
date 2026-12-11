@@ -433,6 +433,21 @@ func TestRestoreToAVersionThatDiffersOnlyInThePin(t *testing.T) {
 	}
 }
 
+// Two entries with the same content (two programs from one archive) look like a rename to git; the effect must
+// still name both. The script reports "puts alpha back to its earlier version" here.
+func TestRestoreEffectDoesNotTakeTwoEntriesForARename(t *testing.T) {
+	const tools = "https://example.org/tools.tgz"
+	h := initHost(t, "")
+	h.ok("developer", "add", "alpha", "--url", tools)
+	v := h.head()
+	h.ok("developer", "remove", "alpha")
+	h.ok("developer", "add", "beta", "--url", tools)
+	r := h.ok("agent", "restore", v)
+	if !strings.Contains(r.out, "\nIt would:\n  brings back alpha\n  removes beta\nNothing has changed") {
+		t.Errorf("request:\n%s", r.out)
+	}
+}
+
 func TestRestoreKeepsModeAndRequests(t *testing.T) { // do_restore: only software/, the flake and the channel are put back
 	h := initHost(t, "")
 	h.ok("developer", "add", "jq")
