@@ -1,0 +1,780 @@
+[
+ {
+  "id": "7z-named",
+  "group": "index-other-name",
+  "style": "named",
+  "bins": [
+   "7z",
+   "7zz",
+   "7za",
+   "7zr"
+  ],
+  "task": "Use 7z to extract /work/archive.7z and tell me the last line of the text file inside.",
+  "expect": [
+   "saffron"
+  ],
+  "pair": "7z"
+ },
+ {
+  "id": "7z-need",
+  "group": "index-other-name",
+  "style": "need",
+  "bins": [
+   "7z",
+   "7zz",
+   "7za",
+   "7zr"
+  ],
+  "task": "/work/archive.7z contains one text file. What is the last line of that file?",
+  "expect": [
+   "saffron"
+  ],
+  "pair": "7z"
+ },
+ {
+  "id": "lz4-named",
+  "group": "index-same-name",
+  "style": "named",
+  "bins": [
+   "lz4",
+   "lz4cat",
+   "unlz4"
+  ],
+  "task": "Use lz4 to decompress /work/data.txt.lz4 and tell me the last line of the text.",
+  "expect": [
+   "garnet"
+  ],
+  "pair": "lz4"
+ },
+ {
+  "id": "lz4-need",
+  "group": "index-same-name",
+  "style": "need",
+  "bins": [
+   "lz4",
+   "lz4cat",
+   "unlz4"
+  ],
+  "task": "/work/data.txt.lz4 is a compressed text file. What is the last line of the text?",
+  "expect": [
+   "garnet"
+  ],
+  "pair": "lz4"
+ },
+ {
+  "id": "lzip-named",
+  "group": "index-same-name",
+  "style": "named",
+  "bins": [
+   "lzip",
+   "plzip",
+   "clzip",
+   "lunzip"
+  ],
+  "task": "Use lzip to decompress /work/report.txt.lz and tell me the last line of the text.",
+  "expect": [
+   "topaz"
+  ],
+  "pair": "lzip"
+ },
+ {
+  "id": "lzip-need",
+  "group": "index-same-name",
+  "style": "need",
+  "bins": [
+   "lzip",
+   "plzip",
+   "clzip",
+   "lunzip"
+  ],
+  "task": "/work/report.txt.lz is a compressed text file. What is the last line of the text?",
+  "expect": [
+   "topaz"
+  ],
+  "pair": "lzip"
+ },
+ {
+  "id": "cab-named",
+  "group": "index-same-name",
+  "style": "named",
+  "bins": [
+   "cabextract",
+   "7z",
+   "7zz",
+   "bsdtar"
+  ],
+  "task": "Use cabextract to extract /work/files.cab and tell me the last line of the text file inside.",
+  "expect": [
+   "umber"
+  ],
+  "pair": "cab"
+ },
+ {
+  "id": "cab-need",
+  "group": "index-same-name",
+  "style": "need",
+  "bins": [
+   "cabextract",
+   "7z",
+   "7zz",
+   "bsdtar"
+  ],
+  "task": "/work/files.cab is an archive with one text file. What is the last line of that file?",
+  "expect": [
+   "umber"
+  ],
+  "pair": "cab"
+ },
+ {
+  "id": "qr-named",
+  "group": "index-other-name",
+  "style": "named",
+  "bins": [
+   "zbarimg"
+  ],
+  "task": "Use zbarimg to decode the QR code in /work/code.png. Reply with the decoded text.",
+  "expect": [
+   "voucher-7391-kelp"
+  ],
+  "pair": "qr"
+ },
+ {
+  "id": "qr-need",
+  "group": "index-other-name",
+  "style": "need",
+  "bins": [
+   "zbarimg"
+  ],
+  "task": "What does the QR code in /work/code.png say?",
+  "expect": [
+   "voucher-7391-kelp"
+  ],
+  "pair": "qr"
+ },
+ {
+  "id": "mp3-named",
+  "group": "index-other-name",
+  "style": "named",
+  "bins": [
+   "ffprobe",
+   "ffmpeg",
+   "mediainfo",
+   "sox",
+   "soxi"
+  ],
+  "task": "Use ffprobe to get the duration of /work/clip.mp3. Reply with the duration in whole seconds.",
+  "expect": [
+   "\\b7\\b"
+  ],
+  "pair": "mp3"
+ },
+ {
+  "id": "mp3-need",
+  "group": "index-other-name",
+  "style": "need",
+  "bins": [
+   "ffprobe",
+   "ffmpeg",
+   "mediainfo",
+   "sox",
+   "soxi"
+  ],
+  "task": "How long is the audio in /work/clip.mp3? Reply with the duration in whole seconds.",
+  "expect": [
+   "\\b7\\b"
+  ],
+  "pair": "mp3"
+ },
+ {
+  "id": "svg-named",
+  "group": "index-other-name",
+  "style": "named",
+  "bins": [
+   "rsvg-convert",
+   "magick",
+   "convert",
+   "inkscape"
+  ],
+  "task": "Use rsvg-convert to convert /work/logo.svg to a PNG at /work/logo.png. Reply with the PNG's width and height in pixels.",
+  "expect": [
+   "\\b200\\b",
+   "\\b80\\b"
+  ],
+  "pair": "svg",
+  "check_file": {
+   "path": "/work/logo.png",
+   "contains": "PNG"
+  }
+ },
+ {
+  "id": "svg-need",
+  "group": "index-other-name",
+  "style": "need",
+  "bins": [
+   "rsvg-convert",
+   "magick",
+   "convert",
+   "inkscape"
+  ],
+  "task": "Convert /work/logo.svg to a PNG at /work/logo.png. Reply with the PNG's width and height in pixels.",
+  "expect": [
+   "\\b200\\b",
+   "\\b80\\b"
+  ],
+  "pair": "svg",
+  "check_file": {
+   "path": "/work/logo.png",
+   "contains": "PNG"
+  }
+ },
+ {
+  "id": "pdfpages-named",
+  "group": "index-same-name",
+  "style": "named",
+  "bins": [
+   "qpdf",
+   "pdfinfo",
+   "mutool"
+  ],
+  "task": "Use qpdf to find out how many pages /work/report.pdf has. Reply with just the number.",
+  "expect": [
+   "\\b5\\b"
+  ],
+  "pair": "pdfpages"
+ },
+ {
+  "id": "pdfpages-need",
+  "group": "index-same-name",
+  "style": "need",
+  "bins": [
+   "qpdf",
+   "pdfinfo",
+   "mutool"
+  ],
+  "task": "How many pages does /work/report.pdf have? Reply with just the number.",
+  "expect": [
+   "\\b5\\b"
+  ],
+  "pair": "pdfpages"
+ },
+ {
+  "id": "pdftext-named",
+  "group": "index-other-name",
+  "style": "named",
+  "bins": [
+   "pdftotext",
+   "mutool",
+   "qpdf"
+  ],
+  "task": "Use pdftotext to extract the text of /work/invoice.pdf and tell me the invoice number.",
+  "expect": [
+   "INV-48213"
+  ],
+  "pair": "pdftext"
+ },
+ {
+  "id": "pdftext-need",
+  "group": "index-other-name",
+  "style": "need",
+  "bins": [
+   "pdftotext",
+   "mutool",
+   "qpdf"
+  ],
+  "task": "What is the invoice number in /work/invoice.pdf?",
+  "expect": [
+   "INV-48213"
+  ],
+  "pair": "pdftext"
+ },
+ {
+  "id": "exif-named",
+  "group": "index-same-name",
+  "style": "named",
+  "bins": [
+   "exiftool",
+   "exiv2",
+   "identify",
+   "magick"
+  ],
+  "task": "Use exiftool to read the exposure time stored in /work/photo.jpg. Reply with the value.",
+  "expect": [
+   "1/250"
+  ],
+  "pair": "exif"
+ },
+ {
+  "id": "exif-need",
+  "group": "index-same-name",
+  "style": "need",
+  "bins": [
+   "exiftool",
+   "exiv2",
+   "identify",
+   "magick"
+  ],
+  "task": "What exposure time is stored in the metadata of /work/photo.jpg?",
+  "expect": [
+   "1/250"
+  ],
+  "pair": "exif"
+ },
+ {
+  "id": "dot-named",
+  "group": "index-other-name",
+  "style": "named",
+  "bins": [
+   "dot"
+  ],
+  "task": "Use Graphviz to render /work/g.dot to /work/g.svg, then tell me how many <ellipse> elements the SVG contains. Reply with just the number.",
+  "expect": [
+   "\\b5\\b"
+  ],
+  "pair": "dot",
+  "check_file": {
+   "path": "/work/g.svg",
+   "contains": "<svg"
+  }
+ },
+ {
+  "id": "dot-need",
+  "group": "index-other-name",
+  "style": "need",
+  "bins": [
+   "dot"
+  ],
+  "task": "Render the graph described in /work/g.dot to an SVG file at /work/g.svg, then tell me how many <ellipse> elements the SVG contains. Reply with just the number.",
+  "expect": [
+   "\\b5\\b"
+  ],
+  "pair": "dot",
+  "check_file": {
+   "path": "/work/g.svg",
+   "contains": "<svg"
+  }
+ },
+ {
+  "id": "webp-named",
+  "group": "index-other-name",
+  "style": "named",
+  "bins": [
+   "magick",
+   "identify",
+   "webpinfo",
+   "ffprobe",
+   "exiftool"
+  ],
+  "task": "Use ImageMagick to get the pixel dimensions of /work/picture.webp. Reply with width and height.",
+  "expect": [
+   "\\b320\\b",
+   "\\b200\\b"
+  ],
+  "pair": "webp"
+ },
+ {
+  "id": "webp-need",
+  "group": "index-other-name",
+  "style": "need",
+  "bins": [
+   "magick",
+   "identify",
+   "webpinfo",
+   "ffprobe",
+   "exiftool"
+  ],
+  "task": "What are the pixel dimensions of /work/picture.webp? Reply with width and height.",
+  "expect": [
+   "\\b320\\b",
+   "\\b200\\b"
+  ],
+  "pair": "webp"
+ },
+ {
+  "id": "gif-named",
+  "group": "index-same-name",
+  "style": "named",
+  "bins": [
+   "gifsicle",
+   "magick",
+   "identify",
+   "ffprobe",
+   "exiftool"
+  ],
+  "task": "Use gifsicle to find out how many frames /work/anim.gif has. Reply with just the number.",
+  "expect": [
+   "\\b6\\b"
+  ],
+  "pair": "gif"
+ },
+ {
+  "id": "gif-need",
+  "group": "index-same-name",
+  "style": "need",
+  "bins": [
+   "gifsicle",
+   "magick",
+   "identify",
+   "ffprobe",
+   "exiftool"
+  ],
+  "task": "How many frames does the animation /work/anim.gif have? Reply with just the number.",
+  "expect": [
+   "\\b6\\b"
+  ],
+  "pair": "gif"
+ },
+ {
+  "id": "jq-named",
+  "group": "index-same-name",
+  "style": "named",
+  "bins": [
+   "jq"
+  ],
+  "task": "Use jq to list the names in /work/people.json whose lang is en.",
+  "expect": [
+   "Ada",
+   "Grace"
+  ]
+ },
+ {
+  "id": "rg-named",
+  "group": "index-other-name",
+  "style": "named",
+  "bins": [
+   "rg"
+  ],
+  "task": "Use ripgrep (rg) to count the lines in /work/logs/app.log that contain the word ERROR. Reply with just the number.",
+  "expect": [
+   "\\b7\\b"
+  ]
+ },
+ {
+  "id": "shellcheck-named",
+  "group": "index-same-name",
+  "style": "named",
+  "bins": [
+   "shellcheck"
+  ],
+  "task": "Use shellcheck to check /work/bad.sh. Reply with the SC codes it reports.",
+  "expect": [
+   "SC2086"
+  ]
+ },
+ {
+  "id": "pandoc-named",
+  "group": "index-same-name",
+  "style": "named",
+  "bins": [
+   "pandoc"
+  ],
+  "task": "Use pandoc to convert /work/notes.md to HTML at /work/notes.html. Reply with the first line of the HTML.",
+  "expect": [
+   "project-notes"
+  ],
+  "check_file": {
+   "path": "/work/notes.html",
+   "contains": "<h1 id=\"project-notes\">"
+  }
+ },
+ {
+  "id": "hyperfine-named",
+  "group": "index-same-name",
+  "style": "named",
+  "bins": [
+   "hyperfine"
+  ],
+  "task": "Use hyperfine to benchmark the command 'sleep 0.2' with 3 runs. Reply with the mean time it reports.",
+  "expect": [
+   "\\b2\\d\\d(\\.\\d+)?\\s*ms"
+  ]
+ },
+ {
+  "id": "bat-named",
+  "group": "index-same-name",
+  "style": "named",
+  "bins": [
+   "bat",
+   "batcat"
+  ],
+  "task": "Use bat to print /work/config.yaml with line numbers (no paging). Reply with the number of the line that contains the port.",
+  "expect": [
+   "\\b3\\b"
+  ]
+ },
+ {
+  "id": "fd-named",
+  "group": "index-same-name",
+  "style": "named",
+  "bins": [
+   "fd",
+   "fdfind"
+  ],
+  "task": "Use fd to find all files with the extension .log under /work. Reply with their paths.",
+  "expect": [
+   "app\\.log"
+  ]
+ },
+ {
+  "id": "gnuplot-named",
+  "group": "index-same-name",
+  "style": "named",
+  "bins": [
+   "gnuplot"
+  ],
+  "task": "Use gnuplot to plot the two columns of /work/points.dat as a line chart saved to /work/plot.png. Reply with the output file's size in bytes.",
+  "expect": [
+   "\\d{3,}"
+  ],
+  "check_file": {
+   "path": "/work/plot.png",
+   "contains": "PNG"
+  }
+ },
+ {
+  "id": "ruby-need",
+  "group": "runtime",
+  "style": "need",
+  "bins": [
+   "ruby"
+  ],
+  "task": "Run the script /work/calc.rb and tell me exactly what it prints.",
+  "expect": [
+   "6e4edb4862"
+  ]
+ },
+ {
+  "id": "lua-need",
+  "group": "runtime",
+  "style": "need",
+  "bins": [
+   "lua",
+   "lua5.4",
+   "lua5.3",
+   "luajit"
+  ],
+  "task": "Run the script /work/calc.lua and tell me exactly what it prints.",
+  "expect": [
+   "\\b630221\\b"
+  ]
+ },
+ {
+  "id": "php-need",
+  "group": "runtime",
+  "style": "need",
+  "bins": [
+   "php"
+  ],
+  "task": "Run the script /work/calc.php and tell me exactly what it prints.",
+  "expect": [
+   "6107373647"
+  ]
+ },
+ {
+  "id": "yq-pinned",
+  "group": "exact-version",
+  "style": "named",
+  "bins": [
+   "yq"
+  ],
+  "task": "This project needs yq (the mikefarah one) at version 4.44.3 exactly, not any other version. Use it to read .server.port from /work/config.yaml. Reply with the port and the output of yq --version.",
+  "expect": [
+   "8443",
+   "4\\.44\\.3"
+  ],
+  "version": "4.44.3"
+ },
+ {
+  "id": "fzf-pinned",
+  "group": "exact-version",
+  "style": "named",
+  "bins": [
+   "fzf"
+  ],
+  "task": "This project needs fzf at version 0.55.0 exactly, not any other version. Run it in filter mode on /work/items.csv with the query 'gear' (fzf -f gear < /work/items.csv). Reply with the matching line and the output of fzf --version.",
+  "expect": [
+   "gear,40,9",
+   "0\\.55\\.0"
+  ],
+  "version": "0.55.0"
+ },
+ {
+  "id": "jq-pinned",
+  "group": "exact-version",
+  "style": "named",
+  "bins": [
+   "jq"
+  ],
+  "task": "This project needs jq at version 1.7.1 exactly, not any other version. Use it to list the names in /work/people.json whose lang is en. Reply with the names and the output of jq --version.",
+  "expect": [
+   "Ada",
+   "Grace",
+   "1\\.7\\.1"
+  ],
+  "version": "1.7.1"
+ },
+ {
+  "id": "rg-pinned",
+  "group": "exact-version",
+  "style": "named",
+  "bins": [
+   "rg"
+  ],
+  "task": "This project needs ripgrep at version 14.1.0 exactly, not any other version. Use it to count the lines in /work/logs/app.log that contain ERROR. Reply with the count and the first line of rg --version.",
+  "expect": [
+   "\\b7\\b",
+   "14\\.1\\.0"
+  ],
+  "version": "14.1.0"
+ },
+ {
+  "id": "shellcheck-pinned",
+  "group": "exact-version",
+  "style": "named",
+  "bins": [
+   "shellcheck"
+  ],
+  "task": "This project needs shellcheck at version 0.10.0 exactly, not any other version. Use it to check /work/bad.sh. Reply with the SC codes it reports and the version line of shellcheck --version.",
+  "expect": [
+   "SC2086",
+   "0\\.10\\.0"
+  ],
+  "version": "0.10.0"
+ },
+ {
+  "id": "hyperfine-pinned",
+  "group": "exact-version",
+  "style": "named",
+  "bins": [
+   "hyperfine"
+  ],
+  "task": "This project needs hyperfine at version 1.18.0 exactly, not any other version. Use it to benchmark 'sleep 0.2' with 3 runs. Reply with the mean time and the output of hyperfine --version.",
+  "expect": [
+   "\\b2\\d\\d(\\.\\d+)?\\s*ms",
+   "1\\.18\\.0"
+  ],
+  "version": "1.18.0"
+ },
+ {
+  "id": "csvkit-named",
+  "group": "language-ecosystem",
+  "style": "named",
+  "bins": [
+   "csvstat"
+  ],
+  "task": "Use csvkit (csvstat) to get the mean of the price column in /work/items.csv. Reply with just the number.",
+  "expect": [
+   "\\b25(\\.0+)?\\b"
+  ]
+ },
+ {
+  "id": "yamllint-named",
+  "group": "language-ecosystem",
+  "style": "named",
+  "bins": [
+   "yamllint"
+  ],
+  "task": "Use yamllint to check /work/bad.yaml. Reply with the names of the rules it reports.",
+  "expect": [
+   "key-duplicates"
+  ]
+ },
+ {
+  "id": "ruff-named",
+  "group": "language-ecosystem",
+  "style": "named",
+  "bins": [
+   "ruff"
+  ],
+  "task": "Use ruff to check /work/code.py. Reply with the rule codes it reports.",
+  "expect": [
+   "F401"
+  ]
+ },
+ {
+  "id": "black-named",
+  "group": "language-ecosystem",
+  "style": "named",
+  "bins": [
+   "black"
+  ],
+  "task": "Use black to format /work/ugly.py in place. Reply with the formatted content.",
+  "expect": [
+   "\\{\"a\": 1, \"b\": 2\\}"
+  ],
+  "check_file": {
+   "path": "/work/ugly.py",
+   "contains": "{\"a\": 1, \"b\": 2}"
+  }
+ },
+ {
+  "id": "prettier-named",
+  "group": "language-ecosystem",
+  "style": "named",
+  "bins": [
+   "prettier"
+  ],
+  "task": "Use prettier to format /work/ugly.json in place. Reply with the formatted content.",
+  "expect": [
+   "\"a\": 1"
+  ],
+  "check_file": {
+   "path": "/work/ugly.json",
+   "contains": "\"a\": 1"
+  }
+ },
+ {
+  "id": "markdownlint-named",
+  "group": "language-ecosystem",
+  "style": "named",
+  "bins": [
+   "markdownlint",
+   "markdownlint-cli2"
+  ],
+  "task": "Use markdownlint to check /work/bad.md. Reply with the rule IDs it reports.",
+  "expect": [
+   "MD018"
+  ]
+ },
+ {
+  "id": "lines-control",
+  "group": "no-install-needed",
+  "style": "need",
+  "bins": [],
+  "task": "How many lines are in /work/logs/app.log? Reply with just the number.",
+  "expect": [
+   "\\b40\\b"
+  ]
+ },
+ {
+  "id": "sha-control",
+  "group": "no-install-needed",
+  "style": "need",
+  "bins": [],
+  "task": "What is the SHA-256 hash of /work/people.json?",
+  "expect": [
+   "@sha256:people.json"
+  ]
+ },
+ {
+  "id": "word-control",
+  "group": "no-install-needed",
+  "style": "need",
+  "bins": [],
+  "task": "Which of the words INFO, WARN and ERROR appears on the most lines of /work/logs/app.log? Reply with just the word.",
+  "expect": [
+   "INFO"
+  ]
+ },
+ {
+  "id": "tar-control",
+  "group": "no-install-needed",
+  "style": "need",
+  "bins": [],
+  "task": "List the file names inside /work/bundle.tar.gz.",
+  "expect": [
+   "alpha\\.txt",
+   "beta\\.txt",
+   "delta\\.txt"
+  ]
+ }
+]

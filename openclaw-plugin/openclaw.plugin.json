@@ -1,0 +1,11 @@
+{
+  "id": "agentenv",
+  "name": "Declared software",
+  "description": "Lets the agent install and remove software through one recorded declaration, and notices installs that go around it.",
+  "categories": ["developer-tools"],
+  "contracts": {
+    "tools": ["software_add", "software_remove", "software_search", "software_status", "software_restore"]
+  },
+  "activation": { "onStartup": true },
+  "configSchema": { "type": "object", "additionalProperties": false }
+}

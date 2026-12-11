@@ -1,0 +1,8 @@
+{
+  "name": "openclaw-agentenv",
+  "version": "0.1.0",
+  "type": "module",
+  "dependencies": { "typebox": "1.4.3" },
+  "peerDependencies": { "openclaw": ">=2026.5.17" },
+  "openclaw": { "extensions": ["./index.ts"] }
+}

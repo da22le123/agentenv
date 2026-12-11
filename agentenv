@@ -1,0 +1,468 @@
+#!/usr/bin/env bash
+# agentenv: one declaration of an agent's software (L1), kept in git, applied with Nix.
+# Every write is one transaction: edit -> build -> commit -> switch -> push (background).
+#
+# Declaration repo:  flake.nix (fixed) + flake.lock (environment pin) + software/<name>.json (one per entry)
+# Entry kinds:       nixpkgs  package from the Nix package index (optionally pinned on its own)
+#                    url      ready-built binary or archive at a public download address, pinned by hash
+# Deliberately not handled: libraries, source repositories, anything that must be built. Those belong in the project.
+set -euo pipefail
+
+T0=""
+FAIL_NAMES=()
+NEED_COMMAND=0   # set by add: an entry that brings no new command is refused instead of silently "succeeding"
+HOME_DIR="${AGENTENV_HOME:-$HOME/.agentenv}"
+DECL="$HOME_DIR/decl"          # git repo holding the declaration
+PROFILE="$HOME_DIR/profile"    # Nix profile; $PROFILE/bin goes on the agent's PATH
+BASELINE="$HOME_DIR/baseline"  # executables that were on PATH when this host was set up
+APPLIED="$HOME_DIR/applied"    # declaration version the environment was last built from
+WRITER="${AGENTENV_WRITER:-developer}"
+SW=software
+export NIX_CONFIG="extra-experimental-features = nix-command flakes"
+
+die() { echo "agentenv: $*" >&2; exit 1; }
+g() { git -C "$DECL" "$@"; }
+now() { if [ -n "${EPOCHREALTIME:-}" ]; then echo $(( ${EPOCHREALTIME/[.,]/} / 1000 )); else echo $(( $(date +%s) * 1000 )); fi; }
+need_init() { [ -d "$DECL/.git" ] || die "not initialised; run: agentenv init"; }
+entry() { echo "$DECL/$SW/$1.json"; }
+declared() { local f; for f in "$DECL/$SW"/*.json; do [ -f "$f" ] && { f="${f##*/}"; echo "${f%.json}"; }; done; return 0; }
+is_declared() { [ -f "$(entry "$1")" ]; }
+field() {  # field <name> <key>: read one string value from an entry
+  local j; j=$(cat "$(entry "$1")")
+  [[ "$j" =~ \"$2\":\"([^\"]*)\" ]] && echo "${BASH_REMATCH[1]}" || true
+}
+this_system() {
+  local a o; a=$(uname -m); o=$(uname -s)
+  [ "$a" = arm64 ] && a=aarch64
+  [ "$o" = Darwin ] && echo "$a-darwin" || echo "$a-linux"
+}
+
+path_exes() {
+  local IFS=: d f
+  for d in $PATH; do
+    [ "$d" = "$PROFILE/bin" ] && continue
+    [ -d "$d" ] || continue
+    for f in "$d"/*; do [ -f "$f" ] && [ -x "$f" ] && echo "$f"; done
+  done | sort -u
+}
+
+build() {  # build the declaration as it is on disk; print the store path; activate nothing
+  local log; log=$(mktemp)
+  if ! nix build --no-link --print-out-paths "$DECL#default" 2>"$log"; then
+    grep -v -e 'Git tree .* is dirty' -e 'stack trace truncated' -e '^$' "$log" | tail -6 >&2; rm -f "$log"; return 1
+  fi
+  rm -f "$log"
+}
+
+switch() { nix-env --profile "$PROFILE" --set "$1" >/dev/null; g rev-parse HEAD > "$APPLIED"; }
+
+push_once() { local i; for i in 1 2 3 4 5; do g push -q -u origin HEAD:main >/dev/null 2>&1 && return 0; sleep 1; done; return 1; }
+push_bg() { g remote get-url origin >/dev/null 2>&1 && ( push_once & ) || true; }
+
+transact() {  # $1 = commit message; the declaration is already edited
+  local out
+  g add -A   # Nix only sees files git knows about
+  if g diff --cached --quiet; then echo "nothing to change"; return 0; fi
+  local errf n unknown=0; errf=$(mktemp)
+  out=$(build 2>"$errf") || {
+    g reset -q --hard HEAD
+    for n in ${FAIL_NAMES[@]+"${FAIL_NAMES[@]}"}; do
+      if [ -z "$(pkg_version "$n")" ]; then suggest "$n" >&2; unknown=1; fi
+    done
+    [ $unknown = 0 ] && cat "$errf" >&2   # the build log only helps when the name itself was fine
+    rm -f "$errf"; die "nothing was installed and the declaration is unchanged"
+  }
+  rm -f "$errf"
+  if [ "$NEED_COMMAND" = 1 ] && [ -z "$(comm -13 <(ls "$PROFILE/bin" 2>/dev/null | sort) <(ls "$out/bin" 2>/dev/null | sort))" ]; then
+    g reset -q --hard HEAD
+    die "this adds no command-line program, so nothing was installed. Libraries (Python, Node and similar packages) are not supported here: add the runtime (python3, nodejs) with this tool and install libraries into the project's own environment (python3 -m venv, npm install)."
+  fi
+  g -c user.name="$WRITER" -c user.email="$WRITER@agentenv" commit -q -m "$1"
+  switch "$out"
+  push_bg
+  echo "$1  [$(g rev-parse --short HEAD), by $WRITER, $(( $(now) - T0 )) ms]"
+}
+
+cmd_init() {
+  local from="" rev=""
+  while [ $# -gt 0 ]; do case "$1" in
+    --from) from="$2"; shift 2;; --rev) rev="$2"; shift 2;; *) die "init: unknown option $1";; esac; done
+  [ -e "$DECL" ] && die "already initialised at $DECL"
+  mkdir -p "$HOME_DIR"
+  path_exes > "$BASELINE"
+  printf '%s\n' "${AGENTENV_INDEX_DB:-github:nix-community/nix-index-database}" > "$HOME_DIR/indexdb"
+  if [ -n "$from" ]; then
+    git clone -q "$from" "$DECL"
+    [ -n "$rev" ] && g reset -q --hard "$rev"
+  else
+    git init -q -b main "$DECL"
+    local chan="${AGENTENV_NIXPKGS:-nixpkgs-unstable}" flake
+    flake=$(cat <<'NIX'
+{
+  # Fixed file. The software itself is declared in software/, one JSON file per entry.
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/@CHANNEL@";
+  outputs = { self, nixpkgs }:
+    let
+      lib = nixpkgs.lib;
+      systems = [ "aarch64-linux" "x86_64-linux" "aarch64-darwin" "x86_64-darwin" ];
+      files = builtins.filter (lib.hasSuffix ".json") (builtins.attrNames (builtins.readDir ./software));
+      entries = map (f: builtins.fromJSON (builtins.readFile (./software + "/${f}"))
+                        // { name = lib.removeSuffix ".json" f; }) files;
+
+      # nixpkgs: empty rev follows the environment pin (flake.lock); a rev pins this package alone.
+      fromIndex = system: pkgs: e:
+        lib.getAttrFromPath (lib.splitString "." e.attr)
+          (if e.rev == "" then pkgs
+           else (builtins.getFlake "github:NixOS/nixpkgs/${e.rev}").legacyPackages.${system});
+
+      # url: a prebuilt binary, or an archive containing a file named like the entry.
+      fromUrl = pkgs: e:
+        let isArchive = builtins.match ".*\\.(tar\\.gz|tgz|tar\\.xz|tar\\.bz2|zip)" e.url != null;
+        in pkgs.stdenv.mkDerivation {
+          pname = e.name; version = "0";
+          src = pkgs.fetchurl { url = e.url; hash = e.hash; };
+          dontUnpack = !isArchive; sourceRoot = "."; dontConfigure = true; dontBuild = true;
+          nativeBuildInputs = lib.optional (lib.hasSuffix ".zip" e.url) pkgs.unzip
+            ++ lib.optional (e.patch == "yes") pkgs.autoPatchelfHook;
+          buildInputs = lib.optional (e.patch == "yes") pkgs.stdenv.cc.cc.lib;
+          installPhase = ''
+            mkdir -p $out/bin
+            ${if isArchive then ''
+              f=$(find . -type f -name ${lib.escapeShellArg e.name} | head -n1)
+              [ -n "$f" ] || { echo "no file named ${e.name} in the archive"; exit 1; }
+              install -m755 "$f" $out/bin/${e.name}
+            '' else ''
+              install -m755 $src $out/bin/${e.name}
+            ''}
+          '';
+        };
+
+      build = system: pkgs: e:
+        if e.kind == "nixpkgs" then fromIndex system pkgs e
+        else if e.kind == "url" then fromUrl pkgs e
+        else throw "unknown kind ${e.kind} in ${e.name}";
+
+      # a url entry is a binary for one system; on other systems it is left out
+      here = system: e: !(e ? system) || e.system == system;
+    in {
+      packages = lib.genAttrs systems (system:
+        let pkgs = nixpkgs.legacyPackages.${system}; in {
+          default = pkgs.buildEnv {
+            name = "agent-env";
+            paths = map (build system pkgs) (builtins.filter (here system) entries);
+          };
+        });
+    };
+}
+NIX
+)
+    printf '%s\n' "${flake/@CHANNEL@/$chan}" > "$DECL/flake.nix"
+    printf '%s\n' "$chan" > "$DECL/channel"
+    mkdir "$DECL/$SW"; : > "$DECL/$SW/.keep"
+    g add -A
+    nix flake lock "$DECL" 2>/dev/null
+    g add -A
+    g -c user.name="$WRITER" -c user.email="$WRITER@agentenv" commit -q -m "init"
+  fi
+  cmd_apply
+  echo "put this on the agent's PATH: $PROFILE/bin"
+}
+
+cmd_apply() {  # make the Nix environment equal to the declaration at HEAD
+  need_init
+  local out; out=$(build) || die "build failed"
+  switch "$out"
+  echo "applied $(g rev-parse --short HEAD)  [$(declared | wc -l | tr -d ' ') entries, $(( $(now) - T0 )) ms]"
+}
+
+write_index() { printf '{"kind":"nixpkgs","attr":"%s","rev":"%s"}\n' "$1" "$2" > "$(entry "$1")"; }
+
+add_url() {  # add_url <name> <url> <patch yes|no>
+  local name="$1" url="$2" patch="$3" j hash
+  check_url "$url"
+  j=$(nix store prefetch-file --json "$url" 2>/dev/null) || die "could not download $url"
+  [[ "$j" =~ \"hash\":\"([^\"]+)\" ]] || die "could not hash $url"
+  hash="${BASH_REMATCH[1]}"
+  local store="" files="" f b cands=""
+  [[ "$j" =~ \"storePath\":\"([^\"]+)\" ]] && store="${BASH_REMATCH[1]}"
+  case "$url" in
+    *.tar.gz|*.tgz|*.tar.xz|*.tar.bz2) files=$(tar -tf "$store" 2>/dev/null || true);;
+    *.zip) files=$(unzip -Z1 "$store" 2>/dev/null || true);;
+  esac
+  if [ -n "$files" ]; then
+    while IFS= read -r f; do
+      case "$f" in */) continue;; esac
+      b="${f##*/}"; [ "$b" = "$name" ] && { cands=FOUND; break; }
+      case "$b" in *.*|LICENSE*|COPYING*|README*|UNLICENSE*|CHANGELOG*|NOTICE*|Makefile) continue;; esac
+      cands="$cands $b"
+    done <<< "$files"
+    [ "$cands" = FOUND ] || die "the archive has no file called '$name', so there is nothing to install under that name. Programs in it:${cands:- (none recognised)}. Call again with one of those as the name."
+  fi
+  printf '{"kind":"url","url":"%s","hash":"%s","system":"%s","patch":"%s"}\n' "$url" "$hash" "$(this_system)" "$patch" > "$(entry "$name")"
+}
+
+check_url() {  # only public https addresses: anything else could not be rebuilt on another machine
+  local url="$1" host
+  case "$url" in https://*) ;; *) die "give a public https download address (got: $url)";; esac
+  host="${url#https://}"; host="${host%%/*}"; host="${host%%:*}"
+  case "$host" in
+    localhost|*.local|*.internal|127.*|10.*|192.168.*|169.254.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|0.0.0.0|"["*)
+      die "$host only exists on this machine or network, so another machine could not rebuild from it. Give the original public download address (for example the release file on the project's site), not a local copy.";;
+  esac
+}
+
+cmd_add() {
+  need_init; NEED_COMMAND=1
+  local url="" patch=no names=() p verb=add
+  while [ $# -gt 0 ]; do case "$1" in
+    --url) url="$2"; shift 2;; --patch) patch=yes; shift;;
+    --git|--rev|--scripts) die "installing from a git repository is not supported: use the project's release file with --url, or clone the repository into your workspace";;
+    -*) die "add: unknown option $1";; *) names+=("$1"); shift;; esac; done
+  [ ${#names[@]} -ge 1 ] || die "usage: agentenv add <package>..  |  add <name> --url <public download address> [--patch]"
+  for p in "${names[@]}"; do [[ "$p" =~ ^[A-Za-z0-9._+-]+$ ]] || die "bad name: $p"; done
+  if [ -n "$url" ]; then
+    [ ${#names[@]} -eq 1 ] || die "give exactly one name with --url"
+    p="${names[0]}"; is_declared "$p" && verb=replace
+    if [ "$verb" = replace ] && [ "$(field "$p" url)" = "$url" ]; then echo "$p is already installed from exactly this address; nothing to do."; return 0; fi
+    if [ "$verb" = replace ] && needs_approval; then
+      check_url "$url"; request replace "replace $p with the file at $url" "\"name\":\"$p\",\"url\":\"$url\",\"patch\":\"$patch\""; return 0
+    fi
+    [ "$verb" = replace ] && NEED_COMMAND=0   # a replacement brings the same command again, not a new one
+    add_url "$p" "$url" "$patch"; transact "L1 $verb $p (url)"
+    return
+  fi
+  local new=()
+  for p in "${names[@]}"; do
+    if is_declared "$p"; then echo "$p is already installed; nothing to do."; else new+=("$p"); fi
+  done
+  [ ${#new[@]} -gt 0 ] || return 0
+  for p in "${new[@]}"; do write_index "$p" ""; done
+  FAIL_NAMES=("${new[@]}")
+  transact "L1 add ${new[*]}"
+}
+
+cmd_remove() {
+  need_init; [ $# -ge 1 ] || die "usage: agentenv remove <name>..."
+  local p
+  for p in "$@"; do is_declared "$p" || die "$p is not declared"; done
+  if needs_approval; then request remove "remove $*" "\"names\":\"$*\""; return 0; fi
+  for p in "$@"; do rm "$(entry "$p")"; done
+  transact "L1 remove $*"
+}
+
+latest_rev() {  # newest version of the package index on a branch (or the version itself)
+  local j; j=$(nix flake metadata --refresh --json "github:NixOS/nixpkgs/$1" 2>/dev/null) || return 1
+  [[ "$j" =~ \"revision\":\"([0-9a-f]{40})\" ]] && echo "${BASH_REMATCH[1]}"
+}
+
+cmd_update() {  # update named index packages only (pin them to a newer index), or everything with --all
+  need_init
+  local from="" all=0 pk=() p rev
+  while [ $# -gt 0 ]; do case "$1" in --from) from="$2"; shift 2;; --all) all=1; shift;; *) pk+=("$1"); shift;; esac; done
+  if [ "$all" = 1 ]; then
+    nix flake update --flake "$DECL" 2>/dev/null || die "could not fetch the package index"
+    for p in $(declared); do [ "$(field "$p" kind)" = nixpkgs ] && write_index "$p" ""; done
+    transact "L1 update all"; return
+  fi
+  [ ${#pk[@]} -ge 1 ] || die "usage: agentenv update <package>.. [--from <branch|version>]  |  agentenv update --all"
+  for p in "${pk[@]}"; do
+    is_declared "$p" || die "$p is not declared"
+    [ "$(field "$p" kind)" = nixpkgs ] || die "$p was installed from a download address: update it by adding it again with the new address"
+  done
+  rev=$(latest_rev "${from:-$(cat "$DECL/channel")}") || die "could not resolve the package index"
+  for p in "${pk[@]}"; do write_index "$p" "$rev"; done
+  transact "L1 update ${pk[*]} -> index ${rev:0:7}"
+}
+
+cmd_undo() {  # undo one change (default: the latest) and leave the others in place
+  need_init
+  local c="${1:-HEAD}" subj
+  subj=$(g log -1 --format=%s "$c") || die "no such change: $c"
+  [ "$subj" = init ] && die "nothing to undo"
+  g revert --no-commit "$c" >/dev/null 2>&1 || { g revert --abort 2>/dev/null || g reset -q --hard HEAD; die "cannot undo $c cleanly (a later change touched the same entry)"; }
+  if g diff --cached --quiet; then echo "that change is no longer in effect (a later change already took it back); nothing to do"; return 0; fi
+  transact "L1 undo [$subj] ($(g rev-parse --short "$c"))"
+}
+
+# ---- authority: who may do what is decided by a mode, kept apart from how changes are made.
+#   open     the agent may add, remove, replace and restore on its own
+#   guarded  the agent may add; anything that takes software away or changes it (remove, replace, restore)
+#            becomes a recorded request that a person approves or denies            (default)
+#   (a stricter mode where adds are requests too is not built)
+# The mode is part of the declaration ($DECL/mode); only a person can change it.
+mode() { cat "$DECL/mode" 2>/dev/null || echo guarded; }
+needs_approval() { [ "$WRITER" = agent ] && [ "$(mode)" = guarded ]; }
+jget() { local j; j=$(cat "$1"); [[ "$j" =~ \"$2\":\"([^\"]*)\" ]] && echo "${BASH_REMATCH[1]}" || true; }
+
+cmd_mode() {
+  need_init
+  [ $# -eq 0 ] && { mode; return; }
+  [ "$WRITER" != agent ] || die "only a person can change the mode"
+  case "$1" in open|guarded) ;; strict) die "the strict mode (adds need approval too) is not built yet";; *) die "usage: agentenv mode [open|guarded]";; esac
+  printf '%s\n' "$1" > "$DECL/mode"; NEED_COMMAND=0
+  transact "L1 mode $1"
+}
+
+request() {  # request <operation> <what, in words> <extra json fields> [<effect lines>]: record it, change nothing
+  local id; id=$(printf '%s%s%s' "$1$2" "$WRITER" "$(now)" | git hash-object --stdin | cut -c1-6)
+  mkdir -p "$DECL/pending"
+  printf '{"op":"%s","what":"%s","by":"%s","at":"%s"%s}\n' "$1" "$2" "$WRITER" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${3:+,$3}" > "$DECL/pending/$id.json"
+  NEED_COMMAND=0; FAIL_NAMES=()
+  transact "L1 request $id: $2" >/dev/null
+  echo "NOT DONE YET. Request $id is waiting for a person's approval: $2."
+  if [ -n "${4:-}" ]; then echo "It would:"; echo "$4"; fi
+  echo "Nothing has changed on this machine. Tell the person; they approve with: agentenv approve $id   (or refuse with: agentenv deny $id)."
+  echo "Do not get the same result another way while it is waiting."
+}
+
+restore_effect() {  # what going back to version $1 would do, one line per entry
+  local st f n
+  g diff --name-status HEAD "$1" -- "$SW" | while read -r st f; do
+    n="${f##*/}"; n="${n%.json}"; [ "$n" = .keep ] && continue
+    case "$st" in A) echo "  brings back $n";; D) echo "  removes $n";; *) echo "  puts $n back to its earlier version";; esac
+  done
+}
+do_restore() {  # do_restore <full version> <message>: only the software is put back; requests and the mode stay as they are
+  local f
+  for f in "$SW" flake.lock flake.nix channel; do rm -rf "$DECL/$f"; g checkout -q "$1" -- "$f" 2>/dev/null || true; done
+  transact "$2"
+}
+
+cmd_restore() {  # put the software back exactly as it was at a version; a new history entry, later history is kept
+  need_init; [ $# -eq 1 ] || die "usage: agentenv restore <version>   (versions are the ids shown by: agentenv history)"
+  local v eff; v=$(g rev-parse -q --verify "$1^{commit}") || die "no such version: $1 (see the history for version ids)"
+  eff=$(restore_effect "$v")
+  [ -n "$eff" ] || { echo "the software is already as it was at ${v:0:7}; nothing to do"; return 0; }
+  if needs_approval; then request restore "restore to ${v:0:7}" "\"version\":\"$v\"" "$eff"; return 0; fi
+  do_restore "$v" "L1 restore to ${v:0:7}"
+}
+
+pending_file() { [ -f "$DECL/pending/$1.json" ] && echo "$DECL/pending/$1.json" || die "no pending request $1 (see: agentenv status)"; }
+
+cmd_approve() {  # a person approves a pending request; it is applied now
+  need_init; [ $# -eq 1 ] || die "usage: agentenv approve <request id>"
+  local f op what by v names name url patch p note
+  f=$(pending_file "$1"); op=$(jget "$f" op); what=$(jget "$f" what); by=$(jget "$f" by)
+  v=$(jget "$f" version); names=$(jget "$f" names); name=$(jget "$f" name); url=$(jget "$f" url); patch=$(jget "$f" patch)
+  [ "$WRITER" != "$by" ] || die "$by asked for this, so $by cannot also approve it"
+  rm "$f"; note="(request $1 by $by, approved by $WRITER)"
+  case "$op" in
+    restore) do_restore "$v" "L1 $what $note";;
+    remove)  for p in $names; do rm -f "$(entry "$p")"; done; transact "L1 $what $note";;
+    replace) add_url "$name" "$url" "${patch:-no}"; NEED_COMMAND=0; transact "L1 $what $note";;
+    *) g reset -q --hard HEAD; die "request $1 has an unknown operation: $op";;
+  esac
+}
+
+cmd_deny() {  # a person refuses a pending request; nothing is applied, the refusal is recorded
+  need_init; [ $# -eq 1 ] || die "usage: agentenv deny <request id>"
+  local f what by; f=$(pending_file "$1"); what=$(jget "$f" what); by=$(jget "$f" by)
+  [ "$WRITER" != "$by" ] || die "$by asked for this, so $by cannot also decide it"
+  rm "$f"
+  transact "L1 denied request $1: $what (asked by $by, denied by $WRITER)"
+}
+
+cmd_history() { need_init; g log --date=format:'%Y-%m-%d %H:%M:%S' --format='%h  %ad  %<(10)%an  %s'; }
+
+cmd_status() {
+  need_init
+  local head applied n p k r sys; sys=$(this_system)
+  head=$(g rev-parse HEAD); applied=$(cat "$APPLIED" 2>/dev/null || echo none)
+  echo "mode: $(mode)"
+  echo "declared ($(declared | wc -l | tr -d ' ')):"
+  for p in $(declared); do
+    k=$(field "$p" kind)
+    case "$k" in
+      nixpkgs) r=$(field "$p" rev); echo "  $p  (package index${r:+, own pin ${r:0:7}})";;
+      url)     r=$(field "$p" system); echo "  $p  (from $(field "$p" url)$([ "$r" = "$sys" ] || echo " — for $r, NOT AVAILABLE on this system"))";;
+    esac
+  done
+  if [ "$head" = "$applied" ]; then echo "environment: built from ${head:0:7} (up to date), contents id $(basename "$(readlink -f "$PROFILE" 2>/dev/null)" | cut -c1-12)"
+  else echo "environment: PENDING, declaration is at ${head:0:7}, environment built from ${applied:0:7}"; fi
+  if g remote get-url origin >/dev/null 2>&1; then
+    if g rev-parse -q --verify origin/main >/dev/null; then n=$(g rev-list --count origin/main..HEAD); else n="all"; fi
+    [ "$n" = 0 ] && echo "backup: pushed" || echo "backup: $n change(s) NOT YET PUSHED"
+  else echo "backup: no remote configured (changes survive a restart, not a lost disk)"; fi
+  local pf; for pf in "$DECL"/pending/*.json; do
+    [ -f "$pf" ] || continue
+    pf="${pf##*/}"; echo "WAITING FOR APPROVAL: request ${pf%.json}: $(jget "$DECL/pending/$pf" what), asked by $(jget "$DECL/pending/$pf" by) at $(jget "$DECL/pending/$pf" at)"
+  done
+  local drift; drift=$(comm -13 "$BASELINE" <(path_exes))
+  if [ -z "$drift" ]; then echo "undeclared executables on PATH: none"
+  else echo "undeclared executables on PATH ($(echo "$drift" | wc -l | tr -d ' ')):"; echo "$drift" | while read -r f; do echo "  $f"; done; fi
+}
+
+pinned_ref() {
+  local lock; lock=$(cat "$DECL/flake.lock")
+  [[ "$lock" =~ \"rev\":\ *\"([0-9a-f]{40})\" ]] || die "no package index pin found"
+  echo "github:NixOS/nixpkgs/${BASH_REMATCH[1]}"
+}
+pkg_version() {  # "name-version" if the pinned index has a package with exactly this name, else nothing
+  nix eval --raw "$(pinned_ref)#legacyPackages.$(this_system).$1.name" 2>/dev/null || true
+}
+providers() {  # packages that ship a command called $1
+  local db a; db=$(cat "$HOME_DIR/indexdb" 2>/dev/null || echo "github:nix-community/nix-index-database")
+  nix shell "$db#nix-index-with-db" -c nix-locate --minimal --whole-name --at-root "/bin/$1" 2>/dev/null \
+    | while read -r a; do case "$a" in "("*) ;; *) echo "${a%.out}";; esac; done | head -n 6
+}
+lookup() {  # everything known about one word: is it a package, and which packages ship a command of that name
+  local w="$1" v p found=1
+  v=$(pkg_version "$w"); [ -n "$v" ] && { echo "  $w  (package $v)"; found=0; }
+  for p in $(providers "$w"); do
+    [ "$p" = "$w" ] && continue
+    v=$(pkg_version "$p"); [ -n "$v" ] && { echo "  $p  (package $v, provides the command $w)"; found=0; }
+  done
+  return $found
+}
+suggest() {  # called when a name was not found: try it as a command, and without distribution-style endings
+  local name="$1" v out="" seen=" $1 " lower
+  lower=$(printf '%s' "$name" | tr 'A-Z' 'a-z')
+  for v in "$lower" "${lower%-full}" "${lower%-utils}" "${lower%-tools}" "${lower%-bin}" "${lower%-cli}" "${lower%-dev}" "${lower%-common}" "${lower#lib}" "${lower%%-*}"; do
+    case "$seen" in *" $v "*) continue;; esac; seen="$seen$v "
+    [ -n "$v" ] && out+=$(lookup "$v")$'\n'
+  done
+  out+=$(lookup "$name" | grep -v "^  $name  " || true)
+  out=$(printf '%s\n' "$out" | { grep -v '^$' || true; } | awk_uniq)
+  echo "No package named '$name' in the index."
+  if [ -n "$out" ]; then echo "Closest matches (use one of these names):"; echo "$out"; else echo "Try: search with the name of the command you need."; fi
+}
+awk_uniq() { local l seen=$'\n'; while IFS= read -r l; do case "$seen" in *$'\n'"$l"$'\n'*) ;; *) echo "$l"; seen="$seen$l"$'\n';; esac; done; }
+
+cmd_search() {  # find a package by its name or by the name of a command it ships
+  need_init; [ $# -ge 1 ] || die "usage: agentenv search <package or command name>..."
+  local w any=1 hit
+  for w in "$@"; do
+    [[ "$w" =~ ^[A-Za-z0-9._+-]+$ ]] || continue
+    if hit=$(lookup "$w"); then echo "$w:"; echo "$hit"; any=0; fi
+  done
+  if [ $any -ne 0 ]; then
+    echo "Nothing in the index is named like that, as a package or as a command."
+    echo "Search for the command you want to run (for example 7z, pdftotext, convert), not for a description."
+    return 0
+  fi
+  echo "install with: add <package name>"
+}
+
+cmd_push() { need_init; push_once && echo "pushed $(g rev-parse --short HEAD)" || die "push failed"; }
+cmd_sync() { need_init; g pull -q --rebase origin main && cmd_apply; }
+
+c="${1:-help}"; [ $# -gt 0 ] && shift
+T0=$(now)
+case "$c" in
+  init|apply|add|remove|update|undo|restore|approve|deny|mode|history|status|search|push|sync) "cmd_$c" "$@";;
+  *) cat <<'USAGE'
+usage: agentenv init [--from <repo> [--rev <version>]]
+       agentenv add <package>..                                  from the Nix package index
+       agentenv add <name> --url <public download address>      ready-built binary or archive, pinned by hash
+       agentenv remove <name>..
+       agentenv update <package>.. [--from <branch>] | update --all
+       agentenv undo [<change>]                                  take back one change, keep the others
+       agentenv restore <version>                                put the software back as it was at that version
+       agentenv mode [open|guarded]                              guarded (default): the agent's remove, replace and restore need a person's approval
+       agentenv approve <id> | deny <id>                          decide a request that is waiting
+       agentenv search <words>                                   find a package name in the index
+       agentenv status | history | apply | push | sync
+writer: AGENTENV_WRITER=agent|developer (default developer)
+USAGE
+  ;;
+esac

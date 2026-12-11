@@ -1,0 +1,6 @@
+server:
+  host: kestrel.internal
+  port: 8443
+features:
+  - search
+  - export
