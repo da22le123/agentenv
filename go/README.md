@@ -15,6 +15,9 @@ Where it differs from the script, on purpose (each has a test in `cli_test.go`):
 - Entries and requests are written with a JSON encoder; ordinary values give the same bytes as the script.
 - A name given twice to `add` or `remove` counts once.
 - `status` answers when the baseline file is missing.
+- Commands that change things hold a lock (`~/.agentenv/lock`), so two at once run one after the other.
+- Names given to `remove` and `update`, names inside a request and request ids are checked like the names given to `add`.
+- A download address with a user name in it is refused; upper-case and dotted spellings of local hosts are recognised.
 - An option without its value (`add yq --url`) gets a message instead of bash's "unbound variable".
 
 ## Build
