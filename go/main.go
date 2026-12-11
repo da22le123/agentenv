@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -484,16 +485,18 @@ func checkURL(url string) {
 	}
 }
 
-var localHost = regexp.MustCompile(`^(localhost|.*\.local|.*\.internal|127\..*|10\..*|192\.168\..*|169\.254\..*|172\.1[6-9]\..*|172\.2[0-9]\..*|172\.3[01]\..*|0\.0\.0\.0|\[.*)$`)
+var localHost = regexp.MustCompile(`^(localhost|.*\.local|.*\.internal|127\..*|10\..*|192\.168\..*|169\.254\..*|172\.1[6-9]\..*|172\.2[0-9]\..*|172\.3[01]\..*|0\.0\.0\.0)$`)
 
-func urlProblem(url string) string {
-	host, isHTTPS := strings.CutPrefix(url, "https://")
-	if !isHTTPS {
-		return "give a public https download address (got: " + url + ")"
+func urlProblem(address string) string {
+	u, err := url.Parse(address)
+	if !strings.HasPrefix(address, "https://") || err != nil || u.Hostname() == "" {
+		return "give a public https download address (got: " + address + ")"
 	}
-	host, _, _ = strings.Cut(host, "/")
-	host, _, _ = strings.Cut(host, ":")
-	if localHost.MatchString(host) {
+	if u.User != nil { // "https://github.com@localhost/x" goes to localhost
+		return "give a public https download address without a user name in it (got: " + address + ")"
+	}
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if localHost.MatchString(host) || strings.Contains(host, ":") { // a name or range that is never public, or an IPv6 address
 		return host + " only exists on this machine or network, so another machine could not rebuild from it. Give the original public download address (for example the release file on the project's site), not a local copy."
 	}
 	return ""

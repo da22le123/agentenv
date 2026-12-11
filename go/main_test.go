@@ -62,9 +62,29 @@ func TestURLCheck(t *testing.T) {
 		"https://localhost/x": false, "https://localhost:8443/x": false, "https://box.local/x": false, "https://10.0.0.5/x": false,
 		"https://192.168.1.2/x": false, "https://172.16.0.1/x": false, "https://172.32.0.1/x": true, "https://[::1]/x": false,
 		"https://100.example.org/x": true,
+		// host parsing: user names, upper case, a trailing dot, IPv6 in any spelling
+		"https://user@127.0.0.1/x": false, "https://user:secret@github.com/x": false, "https://github.com@localhost/x": false,
+		"https://LOCALHOST/x": false, "https://Box.Local:8443/x": false, "https://localhost./x": false,
+		"https://[fe80::1]:8443/x": false, "https://[::1": false,
+		"https://GitHub.com/a/b?x=1#y": true, "https://example.org:8443/a%20b": true,
 	} {
 		if (urlProblem(url) == "") != good {
 			t.Errorf("%s: accepted = %v, want %v", url, !good, good)
+		}
+	}
+}
+
+func TestURLProblemMessages(t *testing.T) { // the texts of check_url; the host is named as it is known on the network
+	const local = " only exists on this machine or network, so another machine could not rebuild from it. Give the original public download address (for example the release file on the project's site), not a local copy."
+	for url, want := range map[string]string{
+		"ftp://example.org/x":       "give a public https download address (got: ftp://example.org/x)",
+		"https://user@127.0.0.1/x":  "give a public https download address without a user name in it (got: https://user@127.0.0.1/x)",
+		"https://localhost:8080/yq": "localhost" + local,
+		"https://LOCALHOST/yq":      "localhost" + local,
+		"https://192.168.1.4/yq":    "192.168.1.4" + local,
+	} {
+		if got := urlProblem(url); got != want {
+			t.Errorf("%s:\n%s", url, got)
 		}
 	}
 }
