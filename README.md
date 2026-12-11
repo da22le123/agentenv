@@ -8,10 +8,11 @@ Research prototype (University of Twente, Academic Research Skills, 2026).
 
 | 318 runs of 53 tasks, Claude Sonnet 5.5 on OpenClaw | OpenClaw as shipped | With agentenv |
 |---|---|---|
-| Installs recorded | 0 of 86 | **127 of 127** |
-| Recorded software rebuilt on a new machine, same version | nothing to rebuild from | **127 of 127** |
+| Total installs | 86 | 127 |
+| Installs recorded | 0% | **100%** |
+| Recorded software rebuilt on a new machine, same version | nothing to rebuild from | **100%** |
 | Runs that left programs no record lists | 60 of 159 | **0 of 159** |
-| Installs the agent had to repeat after a rebuild | 80 of 86 | **1 of 127** |
+| Installs the agent had to repeat after a rebuild | 93% (80) | **under 1% (1)** |
 | Agent turns on the first task (median) | 5 | 5 |
 | Seconds per task after a rebuild (median) | 22 | **18** |
 
