@@ -1,11 +1,71 @@
 # agentenv
 
-One software declaration for a long-lived agent, changed by both its developer and the agent through the same path.
+**Persistent agents install software. Nothing records it. `agentenv` does.**
+
+One declaration of the machine's software that the agent and its developer both change, built on Nix and git.
+Whatever the agent installs is usable at once, recorded with who and when, still there after the machine is rebuilt, and can be undone.
 Research prototype (University of Twente, Academic Research Skills, 2026).
+
+| 318 runs of 53 tasks, Claude Sonnet 5.5 on OpenClaw | OpenClaw as shipped | With agentenv |
+|---|---|---|
+| Installs recorded | 0 of 86 | **127 of 127** |
+| Recorded software rebuilt on a new machine, same version | nothing to rebuild from | **127 of 127** |
+| Runs that left programs no record lists | 60 of 159 | **0 of 159** |
+| Installs the agent had to repeat after a rebuild | 80 of 86 | **1 of 127** |
+| Agent turns on the first task (median) | 5 | 5 |
+| Seconds per task after a rebuild (median) | 22 | **18** |
+
+Going back works too: all 31 restores to an earlier state were exact. For comparison, `apt-get remove graphviz` leaves 59 of the 60 packages it installed.
+
+<sub>Numbers from the experiment in `eval/`, run with the original bash version (`legacy/`); the Go version passes the same scripted tests.</sub>
+
+## What it looks like
+
+From one of the runs. Nobody told the agent to install anything:
+
+```
+You:    How long is the audio in /work/clip.mp3? Reply with the duration in whole seconds.
+
+Agent:  $ ffprobe ... /work/clip.mp3                  (not on the machine)
+        software_add({ name: "ffmpeg" })
+          L1 add ffmpeg  [82ca00b, by agent, 12307 ms]
+        $ ffprobe ... /work/clip.mp3
+
+        The audio in /work/clip.mp3 is 7 seconds long. ffprobe reported 7.000000 seconds.
+        I had to install ffmpeg first, because ffprobe wasn't on the machine.
+```
+
+And what stays behind, on this machine and on every machine rebuilt from it:
+
+```
+$ agentenv history
+82ca00b  2026-12-10 20:06:07  agent       L1 add ffmpeg
+c37083d  2026-12-10 20:05:28  developer   L1 mode open
+afa40d5  2026-12-10 20:05:27  developer   init
+```
+
+## What the agent gets
+
+The OpenClaw plugin adds five tools and a short instruction. OpenClaw's own code is not changed.
+
+| Tool | What it does |
+|---|---|
+| `software_add({name})` | Installs a command from the package index. Usable in the same turn, still there after a rebuild. A wrong name gets the right ones back. |
+| `software_add({name, url})` | Installs one exact release from its public download address, pinned by hash. |
+| `software_remove({name})` | Uninstalls. |
+| `software_search({words})` | Finds which package ships a command. |
+| `software_status({})` | What is installed, from where, and the history of changes. |
+| `software_restore({version})` | Asks to go back to an earlier state; a person approves. |
+
+- **Nothing to enforce.** With the tools available the agent used them: no shell install in any of 477 turns, and nothing was blocking one.
+- **Undo that works.** Take back one change and keep the rest, or go back to any earlier version. Nothing is erased from the history.
+- **A new machine in seconds.** Rebuilt from the declaration alone: median 2 s, at the latest or any earlier version.
+
+## How it works
 
 Every change is one transaction: edit the entry, build, commit, switch, push in the background.
 The declaration is a git repository with one file per tool. Software comes from a pinned Nix package index
-or from a public release file pinned by hash. A new machine is built from the declaration alone, at any version.
+or from a public release file pinned by hash. The developer uses the command line, the agent uses the tools; both go through the same transaction.
 
 <img src="docs/mechanism.png" alt="Developer and agent change the software through one transaction; the declaration is the only record and a new machine is built from it" width="520">
 
