@@ -599,8 +599,47 @@ func TestRequestDenyAndApprove(t *testing.T) { // request, cmd_approve, cmd_deny
 	h.git("add", "-A")
 	h.git("-c", "user.name=agent", "-c", "user.email=a@a", "commit", "-q", "-m", "odd request")
 	head := h.head()
-	h.run("developer", "approve", "abc123").wantFail(t, "agentenv: request abc123 has an unknown operation: explode\n")
+	h.run("developer", "approve", "abc123").wantFail(t, "agentenv: request abc123 has an unknown operation: explode\nagentenv: request abc123 was not applied and is still waiting\n")
+	if len(h.pending()) != 1 {
+		t.Error("the request is gone")
+	}
 	h.unchanged("unknown operation", head, h.contentsID())
+}
+
+// An approval that cannot be carried out leaves the request waiting and the declaration clean, and says so.
+// The script deletes the request file first: after a failed download that deletion stays in the working tree.
+func TestFailedApprovalKeepsTheRequest(t *testing.T) {
+	h := initHost(t, "")
+	h.ok("developer", "add", "jq", "fd")
+	h.ok("developer", "add", "yq", "--url", yq1)
+	waits := func(req string) string { return "agentenv: request " + req + " was not applied and is still waiting\n" }
+
+	h.ok("agent", "add", "yq", "--url", yq2) // replace, and then the file disappears from the site
+	delete(h.nix.downloads, yq2)
+	req, head, id := h.pending()[0], h.head(), h.contentsID()
+	h.run("developer", "approve", req).wantFail(t, "agentenv: could not download "+yq2+"\n"+waits(req))
+	h.unchanged("approve with a failed download", head, id)
+	if len(h.pending()) != 1 || jvalue(h.entryText("yq"), "url") != yq1 {
+		t.Errorf("pending %v, yq %s", h.pending(), h.entryText("yq"))
+	}
+	h.ok("developer", "deny", req)
+
+	h.ok("agent", "remove", "fd") // remove, and then the rest does not build
+	h.nix.broken["jq"] = true
+	req, head, id = h.pending()[0], h.head(), h.contentsID()
+	r := h.run("developer", "approve", req)
+	if r.code != 1 || !strings.HasSuffix(r.err, unchangedMsg+waits(req)) {
+		t.Errorf("exit %d: %s", r.code, r.err)
+	}
+	h.unchanged("approve with a failed build", head, id)
+	if len(h.pending()) != 1 || h.bins() != "fd jq yq" {
+		t.Errorf("pending %v, commands %q", h.pending(), h.bins())
+	}
+	h.nix.broken["jq"] = false
+	h.ok("developer", "approve", req) // once it builds again the same request goes through
+	if len(h.pending()) != 0 || h.bins() != "jq yq" {
+		t.Errorf("pending %v, commands %q", h.pending(), h.bins())
+	}
 }
 
 // ---- status, history, search, push, sync

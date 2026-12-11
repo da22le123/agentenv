@@ -830,6 +830,15 @@ func cmdApprove(args []string) { // a person approves a pending request; it is a
 	if writer == by {
 		die("%s asked for this, so %s cannot also approve it", by, by)
 	}
+	defer func() { // whatever stops the work: put the declaration back, the request file included, and say that it still waits
+		if r := recover(); r != nil {
+			gq("reset", "-q", "--hard", "HEAD")
+			if isFile(f) {
+				fmt.Fprintf(os.Stderr, "agentenv: request %s was not applied and is still waiting\n", id)
+			}
+			panic(r)
+		}
+	}()
 	if err := os.Remove(f); err != nil {
 		die("%v", err)
 	}
@@ -850,7 +859,6 @@ func cmdApprove(args []string) { // a person approves a pending request; it is a
 		needCommand = false
 		transact(msg)
 	default:
-		must(g("reset", "-q", "--hard", "HEAD"))
 		die("request %s has an unknown operation: %s", id, op)
 	}
 }
