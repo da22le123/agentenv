@@ -7,6 +7,8 @@ Every change is one transaction: edit the entry, build, commit, switch, push in 
 The declaration is a git repository with one file per tool. Software comes from a pinned Nix package index
 or from a public release file pinned by hash. A new machine is built from the declaration alone, at any version.
 
+<img src="docs/mechanism.png" alt="Developer and agent change the software through one transaction; the declaration is the only record and a new machine is built from it" width="520">
+
 ## Layout
 
 | Path | What | Needs |
