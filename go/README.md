@@ -4,8 +4,18 @@ A port of the bash script `../agentenv`, which stays the reference (the paper's 
 Same command line, environment variables, exit codes, declaration format, commit messages and output text.
 Standard library only; it calls `nix`, `nix-env`, `git`, `tar` and `unzip` exactly as the script does.
 
-One intended difference: `add <name>` for an unknown name whose other spellings find nothing
-(`rsvg-convert`, `librsvg2-bin`) now prints the usual "No package named ..." reply. The script exits there with no message.
+Where it differs from the script, on purpose (each has a test in `cli_test.go`):
+
+- `add <name>` for an unknown name whose other spellings find nothing (`rsvg-convert`, `librsvg2-bin`) prints the usual
+  "No package named ..." reply. The script exits there with no message.
+- `init` says so when the package index cannot be fetched, and leaves nothing behind. The script exits silently.
+- `restore` also restores a version that differs only in the pinned package index (`flake.lock`, `channel`).
+- The effect lines of a restore request never read two entries as one rename.
+- `approve` that fails (download, build) leaves the request waiting and the declaration clean, and says so.
+- Entries and requests are written with a JSON encoder; ordinary values give the same bytes as the script.
+- A name given twice to `add` or `remove` counts once.
+- `status` answers when the baseline file is missing.
+- An option without its value (`add yq --url`) gets a message instead of bash's "unbound variable".
 
 ## Build
 
@@ -32,5 +42,5 @@ mkdir -p dist && cp go/agentenv-go dist/agentenv
 docker run --rm -v "$PWD/dist:/tool:ro" -v "$PWD/test:/t:ro" nixos/nix bash /t/hostD.sh
 ```
 
-`eval/run.py` mounts the repository root at `/tool`, where the script is found first; to run the evaluation with
-the binary, mount `dist` there instead.
+`eval/run.py` mounts the repository root at `/tool` (the script). To run the evaluation with the binary:
+`AGENTENV_TOOL_DIR="$PWD/dist" python3 eval/run.py ...`
