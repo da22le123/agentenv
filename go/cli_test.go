@@ -4,6 +4,7 @@ package main
 // ../agentenv; the function it comes from is named where that is not obvious.
 
 import (
+	"encoding/json"
 	"os"
 	"regexp"
 	"strings"
@@ -271,6 +272,40 @@ func TestURLRefusals(t *testing.T) { // check_url, add_url
 		h.unchanged("add --url "+url, head, id)
 	}
 	h.ok("agent", "add", "alpha", "--url", "https://example.org/tools.tgz").wantOut(t, done("L1 add alpha (url)", "agent"))
+}
+
+// Values with a quote or a backslash are written as proper JSON and read back. The script writes them raw, which
+// gives a file neither it nor Nix can read. Ordinary values stay byte for byte what the script writes.
+func TestEntriesAndRequestsAreEscaped(t *testing.T) {
+	odd := `https://example.org/a"b\c?x=1&y=<2>`
+	h := initHost(t, "")
+	h.nix.downloads[odd] = ""
+	h.ok("developer", "add", "odd", "--url", odd)
+	var entry map[string]string
+	if err := json.Unmarshal([]byte(h.entryText("odd")), &entry); err != nil || entry["url"] != odd {
+		t.Fatalf("entry %s: %v", h.entryText("odd"), err)
+	}
+	if !strings.Contains(h.entryText("odd"), `?x=1&y=<2>`) { // & < > stay as they are, as the script writes them
+		t.Errorf("entry: %s", h.entryText("odd"))
+	}
+	if r := h.ok("developer", "add", "odd", "--url", odd); r.out != "odd is already installed from exactly this address; nothing to do.\n" {
+		t.Errorf("same address again: %q", r.out)
+	}
+	h.ok("developer", "add", "yq", "--url", yq1)
+	h.ok("agent", "add", "yq", "--url", odd) // a request that carries the address
+	req := h.pending()[0]
+	file, _ := os.ReadFile(h.decl + "/pending/" + req + ".json")
+	var request map[string]string
+	if err := json.Unmarshal(file, &request); err != nil || request["url"] != odd || request["what"] != "replace yq with the file at "+odd {
+		t.Fatalf("request %s: %v", file, err)
+	}
+	if s := h.ok("", "status"); !strings.Contains(s.out, "WAITING FOR APPROVAL: request "+req+": replace yq with the file at "+odd+", asked by agent at ") {
+		t.Errorf("status: %s", s.out)
+	}
+	h.ok("developer", "approve", req)
+	if jvalue(h.entryText("yq"), "url") != odd {
+		t.Errorf("entry: %s", h.entryText("yq"))
+	}
 }
 
 // ---- remove, update

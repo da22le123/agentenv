@@ -37,6 +37,19 @@ func TestEntriesAreJSONAndReadBack(t *testing.T) {
 	if got := indexEntry("jq", ""); got != "{\"kind\":\"nixpkgs\",\"attr\":\"jq\",\"rev\":\"\"}\n" {
 		t.Errorf("index entry format changed: %q", got)
 	}
+	// byte for byte what the script's printf writes
+	if got, want := urlEntry("https://example.org/x?a=1&b=2", "sha256-abc+/=", "aarch64-linux", "yes"), `{"kind":"url","url":"https://example.org/x?a=1&b=2","hash":"sha256-abc+/=","system":"aarch64-linux","patch":"yes"}`+"\n"; got != want {
+		t.Errorf("url entry format changed: %q", got)
+	}
+	if got, want := jsonLine("op", "remove", "what", "remove jq fd", "by", "agent", "at", "2026-12-11T10:00:00Z", "names", "jq fd"), `{"op":"remove","what":"remove jq fd","by":"agent","at":"2026-12-11T10:00:00Z","names":"jq fd"}`+"\n"; got != want {
+		t.Errorf("request format changed: %q", got)
+	}
+	if jvalue(jsonLine("url", `a"b\c`), "url") != `a"b\c` {
+		t.Error("a value with a quote and a backslash does not survive")
+	}
+	if jvalue(`{"kind": "url", "url": "x"}`, "url") != "x" || jvalue(`not json "url":"y"`, "url") != "y" {
+		t.Error("JSON with spaces, or a damaged file, is not read")
+	}
 	req := `{"op":"remove","what":"remove jq fd","by":"agent","at":"2026-12-11T10:00:00Z","names":"jq fd"}`
 	if jvalue(req, "names") != "jq fd" || jvalue(req, "name") != "" || jvalue(req, "op") != "remove" {
 		t.Error("request fields are not read back correctly")
