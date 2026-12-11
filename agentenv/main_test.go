@@ -10,14 +10,14 @@ import (
 
 // The flake written by init must be the one in the script, byte for byte.
 func TestFlakeTemplateMatchesScript(t *testing.T) {
-	script, err := os.ReadFile("../agentenv")
+	script, err := os.ReadFile("../legacy/agentenv")
 	if err != nil {
 		t.Skip("the bash script is not next to this directory")
 	}
 	_, rest, _ := strings.Cut(string(script), "flake=$(cat <<'NIX'\n")
 	want, _, _ := strings.Cut(rest, "NIX\n)")
 	if flakeTemplate != want {
-		t.Error("flake.nix.tmpl differs from the heredoc in ../agentenv")
+		t.Error("flake.nix.tmpl differs from the heredoc in ../legacy/agentenv")
 	}
 }
 

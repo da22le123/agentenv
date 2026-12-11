@@ -1,6 +1,6 @@
-eval/results/
-test/openclaw/out/
-test/openclaw/shared/
-__pycache__/
-go/agentenv-go
 dist/
+eval/results/
+eval/smoke/out/
+eval/smoke/shared/
+tests/out/
+__pycache__/

@@ -1,7 +1,7 @@
 package main
 
 // Tests of whole command lines against a fake Nix and a real git. Each case follows a branch of the bash script
-// ../agentenv; the function it comes from is named where that is not obvious.
+// ../legacy/agentenv; the function it comes from is named where that is not obvious.
 
 import (
 	"encoding/json"
