@@ -407,6 +407,32 @@ func TestRestore(t *testing.T) { // cmd_restore, restore_effect, do_restore
 	}
 }
 
+// A version that differs only in the pinned package index is restored too. The script compares software/ alone
+// and answers "already as it was".
+func TestRestoreToAVersionThatDiffersOnlyInThePin(t *testing.T) {
+	h := initHost(t, "")
+	h.ok("developer", "add", "jq")
+	v, id := h.head(), h.contentsID()
+	h.nix.newest = revB
+	h.ok("developer", "update", "--all") // jq has no pin of its own: only flake.lock changes
+	if h.contentsID() == id {
+		t.Fatal("the update changed nothing")
+	}
+	r := h.ok("agent", "restore", v) // guarded: the request says what it would do
+	if !strings.Contains(r.out, "\nIt would:\n  puts the package index back to its earlier version\nNothing has changed") {
+		t.Errorf("request:\n%s", r.out)
+	}
+	h.ok("developer", "deny", h.pending()[0])
+	h.ok("developer", "restore", v).wantOut(t, done("L1 restore to "+v[:7], "developer"))
+	lock, _ := os.ReadFile(h.decl + "/flake.lock")
+	if !strings.Contains(string(lock), revA) || h.contentsID() != id {
+		t.Error("the package index pin was not put back")
+	}
+	if r := h.ok("developer", "restore", v); r.out != "the software is already as it was at "+v[:7]+"; nothing to do\n" {
+		t.Errorf("restore again: %q", r.out)
+	}
+}
+
 func TestRestoreKeepsModeAndRequests(t *testing.T) { // do_restore: only software/, the flake and the channel are put back
 	h := initHost(t, "")
 	h.ok("developer", "add", "jq")

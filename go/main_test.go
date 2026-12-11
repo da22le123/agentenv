@@ -72,6 +72,9 @@ func TestRestoreEffect(t *testing.T) {
 	if got := restoreEffect(diff); got != want {
 		t.Errorf("got:\n%s", got)
 	}
+	if got := restoreEffect("M\tflake.lock\nM\tchannel\nD\tsoftware/fd.json"); got != "  removes fd\n  puts the package index back to its earlier version" {
+		t.Errorf("got:\n%s", got)
+	}
 	if restoreEffect("") != "" {
 		t.Error("no difference must give no effect")
 	}

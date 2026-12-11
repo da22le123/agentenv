@@ -758,11 +758,14 @@ func request(op, what, extra, effect string) {
 // restoreEffect says what going back to a version would do, one line per entry, from `git diff --name-status`.
 func restoreEffect(diff string) string {
 	var lines []string
+	index := false
 	for _, l := range strings.Split(diff, "\n") {
 		st, f, _ := strings.Cut(l, "\t")
 		n := strings.TrimSuffix(f[strings.LastIndex(f, "/")+1:], ".json")
 		switch {
 		case l == "" || n == ".keep":
+		case !strings.HasPrefix(f, sw+"/"): // flake.lock, flake.nix, channel
+			index = true
 		case st == "A":
 			lines = append(lines, "  brings back "+n)
 		case st == "D":
@@ -770,6 +773,9 @@ func restoreEffect(diff string) string {
 		default:
 			lines = append(lines, "  puts "+n+" back to its earlier version")
 		}
+	}
+	if index {
+		lines = append(lines, "  puts the package index back to its earlier version")
 	}
 	return strings.Join(lines, "\n")
 }
@@ -792,7 +798,7 @@ func cmdRestore(args []string) { // put the software back exactly as it was at a
 	if code != 0 {
 		die("no such version: %s (see the history for version ids)", args[0])
 	}
-	diff, _ := g("diff", "--name-status", "HEAD", v, "--", sw)
+	diff, _ := g("diff", "--name-status", "HEAD", v, "--", sw, "flake.lock", "flake.nix", "channel") // all that doRestore puts back
 	effect := restoreEffect(diff)
 	if effect == "" {
 		fmt.Printf("the software is already as it was at %s; nothing to do\n", first(v, 7))
