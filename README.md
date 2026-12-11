@@ -12,7 +12,7 @@ Research prototype (University of Twente, Academic Research Skills, 2026).
 | Installs recorded | 0% | **100%** |
 | Recorded software rebuilt on a new machine, same version | nothing to rebuild from | **100%** |
 | Runs that left programs no record lists | 60 of 159 | **0 of 159** |
-| Installs the agent had to repeat after a rebuild | 93% (80) | **under 1% (1)** |
+| Installs lost when the machine was rebuilt | 100% | **0%** |
 | Agent turns on the first task (median) | 5 | 5 |
 | Seconds per task after a rebuild (median) | 22 | **18** |
 
