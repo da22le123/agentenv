@@ -3,3 +3,4 @@ test/openclaw/out/
 test/openclaw/shared/
 __pycache__/
 go/agentenv-go
+dist/

@@ -28,16 +28,25 @@ import (
 )
 
 var (
-	t0          = now()
-	homeDir     = envOr("AGENTENV_HOME", os.Getenv("HOME")+"/.agentenv")
-	decl        = homeDir + "/decl"     // git repo holding the declaration
-	profile     = homeDir + "/profile"  // Nix profile; profile/bin goes on the agent's PATH
-	baseline    = homeDir + "/baseline" // executables that were on PATH when this host was set up
-	applied     = homeDir + "/applied"  // declaration version the environment was last built from
-	writer      = envOr("AGENTENV_WRITER", "developer")
-	needCommand = false // set by add: an entry that brings no new command is refused instead of silently "succeeding"
+	t0          int64
+	homeDir     string
+	decl        string // git repo holding the declaration
+	profile     string // Nix profile; profile/bin goes on the agent's PATH
+	baseline    string // executables that were on PATH when this host was set up
+	applied     string // declaration version the environment was last built from
+	writer      string
+	needCommand bool // set by add: an entry that brings no new command is refused instead of silently "succeeding"
 	failNames   []string
 )
+
+func setup() { // read the environment; called once per run
+	t0 = now()
+	homeDir = envOr("AGENTENV_HOME", os.Getenv("HOME")+"/.agentenv")
+	decl, profile, baseline, applied = homeDir+"/decl", homeDir+"/profile", homeDir+"/baseline", homeDir+"/applied"
+	writer = envOr("AGENTENV_WRITER", "developer")
+	needCommand, failNames = false, nil
+	os.Setenv("NIX_CONFIG", "extra-experimental-features = nix-command flakes")
+}
 
 const sw = "software"
 
@@ -55,11 +64,25 @@ const usage = `usage: agentenv init [--from <repo> [--rev <version>]]
 writer: AGENTENV_WRITER=agent|developer (default developer)
 `
 
-func main() {
-	os.Setenv("NIX_CONFIG", "extra-experimental-features = nix-command flakes")
-	c, args := "help", []string(nil)
-	if len(os.Args) > 1 {
-		c, args = os.Args[1], os.Args[2:]
+func main() { os.Exit(agentenv(os.Args[1:])) }
+
+type exit int // how a command stops early: exit code, carried by panic up to agentenv()
+
+// agentenv runs one command line and returns the exit code.
+func agentenv(args []string) (code int) {
+	defer func() {
+		if r := recover(); r != nil {
+			e, isExit := r.(exit)
+			if !isExit {
+				panic(r)
+			}
+			code = int(e)
+		}
+	}()
+	setup()
+	c := "help"
+	if len(args) > 0 {
+		c, args = args[0], args[1:]
 	}
 	commands := map[string]func([]string){
 		"init": cmdInit, "apply": cmdApply, "add": cmdAdd, "remove": cmdRemove, "update": cmdUpdate, "undo": cmdUndo,
@@ -72,13 +95,14 @@ func main() {
 	} else {
 		fmt.Print(usage)
 	}
+	return 0
 }
 
 // ---- small helpers
 
 func die(format string, a ...any) {
 	fmt.Fprintf(os.Stderr, "agentenv: "+format+"\n", a...)
-	os.Exit(1)
+	panic(exit(1))
 }
 
 func envOr(key, def string) string {
@@ -108,7 +132,10 @@ func write(path, content string) {
 }
 
 // command runs a program and returns its standard output without trailing newlines (like $(...)) and its exit code.
-func command(stderr io.Writer, name string, args ...string) (string, int) {
+// Every call to nix, git, tar and unzip goes through this variable, so the tests can put a fake Nix in its place.
+var command = system
+
+func system(stderr io.Writer, name string, args ...string) (string, int) {
 	var out bytes.Buffer
 	c := exec.Command(name, args...)
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, &out, stderr
@@ -132,7 +159,7 @@ func gq(args ...string) (string, int)                 { return quiet("git", appe
 // must stops the program when a step that has to work did not (the script does the same through `set -e`).
 func must(out string, code int) string {
 	if code != 0 {
-		os.Exit(code)
+		panic(exit(code))
 	}
 	return out
 }
@@ -251,12 +278,14 @@ func switchTo(out string) {
 
 func hasRemote() bool { return ok(gq("remote", "get-url", "origin")) }
 
+var retryWait = time.Second // between attempts to push
+
 func pushOnce() bool {
 	for i := 0; i < 5; i++ {
 		if ok(gq("push", "-q", "-u", "origin", "HEAD:main")) {
 			return true
 		}
-		time.Sleep(time.Second)
+		time.Sleep(retryWait)
 	}
 	return false
 }
@@ -264,13 +293,17 @@ func pushOnce() bool {
 // pushBackground starts the push in a separate process and does not wait for it. Like the script's background job,
 // it keeps this program's output open, so a caller that captures the output still waits until the push has ended.
 func pushBackground() {
-	self, err := os.Executable()
-	if err != nil || !hasRemote() {
-		return
+	if hasRemote() {
+		startPush()
 	}
-	c := exec.Command(self, "__push")
-	c.Stdout, c.Stderr = os.Stdout, os.Stderr
-	c.Start()
+}
+
+var startPush = func() {
+	if self, err := os.Executable(); err == nil {
+		c := exec.Command(self, "__push")
+		c.Stdout, c.Stderr = os.Stdout, os.Stderr
+		c.Start()
+	}
 }
 
 func names(dir string) map[string]bool { // what `ls dir` lists
@@ -830,11 +863,7 @@ func cmdDeny(args []string) { // a person refuses a pending request; nothing is 
 
 func cmdHistory([]string) {
 	needInit()
-	c := exec.Command("git", "-C", decl, "log", "--date=format:%Y-%m-%d %H:%M:%S", "--format=%h  %ad  %<(10)%an  %s")
-	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
-	if err := c.Run(); err != nil {
-		os.Exit(1)
-	}
+	fmt.Println(must(g("log", "--date=format:%Y-%m-%d %H:%M:%S", "--format=%h  %ad  %<(10)%an  %s")))
 }
 
 func cmdStatus([]string) {
