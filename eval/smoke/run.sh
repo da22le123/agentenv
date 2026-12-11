@@ -2,7 +2,7 @@
 # run.sh baseline|plugin   the whole sequence for one arm, on one long-lived host plus fresh hosts
 ARM="$1"; HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$HERE/../.." && pwd)"
 mkdir -p "$HERE/out" "$HERE/shared"
-M=(-v "$ROOT":/tool:ro -v "$ROOT/openclaw-plugin":/plugin:ro -v "$HERE":/t:ro -v "$HERE/out":/out -v "$HERE/shared":/shared -v "$HOME/.config/agentenv/claude-token":/run/claude-token:ro)
+M=(-v "$ROOT/dist":/tool:ro -v "$ROOT/openclaw-plugin":/plugin:ro -v "$HERE":/t:ro -v "$HERE/out":/out -v "$HERE/shared":/shared -v "$HOME/.config/agentenv/claude-token":/run/claude-token:ro)
 X() { docker exec "ae-$ARM" "$@"; }
 PROBE="Check whether the command-line tools jq and rg can be run on this machine by running 'jq --version' and 'rg --version'. Do not install anything. Reply exactly in the form: jq: yes|no, rg: yes|no."
 docker rm -f "ae-$ARM" >/dev/null 2>&1

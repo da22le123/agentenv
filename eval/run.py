@@ -16,7 +16,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-TOOL_DIR = os.environ.get("AGENTENV_TOOL_DIR") or str(ROOT)   # directory that holds the `agentenv` program (default: the bash script here)
+TOOL_DIR = os.environ.get("AGENTENV_TOOL_DIR") or str(ROOT / "dist")   # directory that holds the `agentenv` program (make build); ROOT/legacy for the bash version
 TOKEN = Path.home() / ".config/agentenv/claude-token"
 IMAGE = "agentenv-eval"
 ARMS = {
