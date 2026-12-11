@@ -408,7 +408,13 @@ func cmdInit(args []string) {
 		}
 		write(decl+"/"+sw+"/.keep", "")
 		must(g("add", "-A"))
-		must(quiet("nix", "flake", "lock", decl))
+		if !ok(quiet("nix", "flake", "lock", decl)) { // leave nothing half-made, so init can be run again
+			os.RemoveAll(decl)
+			os.Remove(baseline)
+			os.Remove(homeDir + "/indexdb")
+			os.Remove(homeDir) // only goes when it is empty
+			die("could not fetch the package index %s; nothing was initialised", channel)
+		}
 		must(g("add", "-A"))
 		must(g("-c", "user.name="+writer, "-c", "user.email="+writer+"@agentenv", "commit", "-q", "-m", "init"))
 	}

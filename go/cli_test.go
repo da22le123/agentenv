@@ -81,12 +81,15 @@ func TestInitOptionsAndEnvironment(t *testing.T) {
 	}
 }
 
-func TestInitWithoutThePackageIndexStops(t *testing.T) { // `nix flake lock` fails under set -e: exit, no message
+func TestInitWithoutThePackageIndexSaysSoAndLeavesNothing(t *testing.T) { // the script exits here without a message (`nix flake lock` under set -e)
 	h := newHost(t)
 	h.nix.offline = true
-	if r := h.run("", "init"); r.code != 1 || r.out != "" {
-		t.Errorf("exit %d, %q", r.code, r.out)
+	h.run("", "init").wantFail(t, "agentenv: could not fetch the package index nixpkgs-unstable; nothing was initialised\n")
+	if exists(h.home) {
+		t.Error("a failed init left files behind")
 	}
+	h.nix.offline = false
+	h.ok("", "init") // and it can simply be tried again
 }
 
 func TestInitFromRebuildsTheSameEnvironment(t *testing.T) { // cmd_init --from [--rev]
