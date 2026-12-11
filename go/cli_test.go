@@ -340,6 +340,47 @@ func TestRepeatedNamesCountOnce(t *testing.T) {
 	}
 }
 
+// A name is a name everywhere, never a path: remove, update and the names inside a request are checked like add's.
+// Without the check `remove ../../x` deletes ~/.agentenv/x.json.
+func TestNamesThatArePathsAreRefused(t *testing.T) {
+	h := initHost(t, "")
+	h.ok("developer", "add", "jq")
+	outside := h.home + "/x.json"
+	os.WriteFile(outside, []byte(indexEntry("x", "")), 0o666)
+	head, id := h.head(), h.contentsID()
+	still := func(what string) {
+		t.Helper()
+		h.unchanged(what, head, id)
+		if !isFile(outside) {
+			t.Fatalf("%s deleted a file outside software/", what)
+		}
+	}
+	h.run("developer", "remove", "jq", "../../x").wantFail(t, "agentenv: bad name: ../../x\n")
+	still("remove")
+	h.run("developer", "update", "../../x").wantFail(t, "agentenv: bad name: ../../x\n")
+	still("update")
+
+	h.run("developer", "approve", "../../x").wantFail(t, "agentenv: no pending request ../../x (see: agentenv status)\n") // an id is not a path either
+	h.run("developer", "deny", "../../x").wantFail(t, "agentenv: no pending request ../../x (see: agentenv status)\n")
+	still("approve and deny")
+
+	// request files written by hand
+	for _, fields := range [][]string{{"op", "remove", "names", "jq ../../x"}, {"op", "replace", "name", "../../x", "url", yq1, "patch", "no"}} {
+		os.MkdirAll(h.decl+"/pending", 0o777)
+		os.WriteFile(h.decl+"/pending/abc123.json", []byte(jsonLine(append([]string{"what", "x", "by", "agent", "at", "now"}, fields...)...)), 0o666)
+		h.git("add", "-A")
+		h.git("-c", "user.name=agent", "-c", "user.email=a@a", "commit", "-q", "-m", "odd request")
+		head = h.head()
+		h.run("developer", "approve", "abc123").wantFail(t, "agentenv: request abc123 holds a bad name: ../../x\nagentenv: request abc123 was not applied and is still waiting\n")
+		still("approve " + fields[1])
+		if len(h.pending()) != 1 || h.bins() != "jq" {
+			t.Errorf("pending %v, commands %q", h.pending(), h.bins())
+		}
+		h.ok("developer", "deny", "abc123")
+		head, id = h.head(), h.contentsID()
+	}
+}
+
 func TestUpdate(t *testing.T) { // cmd_update, latest_rev
 	h := initHost(t, "")
 	h.ok("agent", "add", "jq", "ripgrep")

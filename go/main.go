@@ -641,6 +641,9 @@ func cmdRemove(args []string) {
 		die("usage: agentenv remove <name>...")
 	}
 	for _, p := range args {
+		if !goodName.MatchString(p) {
+			die("bad name: %s", p)
+		}
 		if !isDeclared(p) {
 			die("%s is not declared", p)
 		}
@@ -698,6 +701,9 @@ func cmdUpdate(args []string) { // update named index packages only (pin them to
 		die("usage: agentenv update <package>.. [--from <branch|version>]  |  agentenv update --all")
 	}
 	for _, p := range pkgs {
+		if !goodName.MatchString(p) {
+			die("bad name: %s", p)
+		}
 		if !isDeclared(p) {
 			die("%s is not declared", p)
 		}
@@ -861,7 +867,7 @@ func cmdRestore(args []string) { // put the software back exactly as it was at a
 
 func pendingFile(id string) string {
 	f := decl + "/pending/" + id + ".json"
-	if !isFile(f) {
+	if !goodName.MatchString(id) || !isFile(f) {
 		die("no pending request %s (see: agentenv status)", id)
 	}
 	return f
@@ -889,6 +895,11 @@ func cmdApprove(args []string) { // a person approves a pending request; it is a
 	}()
 	if err := os.Remove(f); err != nil {
 		die("%v", err)
+	}
+	for _, p := range append(strings.Fields(all), name) { // a request file is only a file: its names are checked like any others
+		if p != "" && !goodName.MatchString(p) {
+			die("request %s holds a bad name: %s", id, p)
+		}
 	}
 	msg := "L1 " + what + " (request " + id + " by " + by + ", approved by " + writer + ")"
 	switch op {
