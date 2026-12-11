@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -537,6 +538,16 @@ func addURL(name, url, patch string) {
 	write(entry(name), urlEntry(url, hash, thisSystem(), patch))
 }
 
+func once(list []string) []string { // the list without repeats, in the same order
+	var out []string
+	for _, x := range list {
+		if !slices.Contains(out, x) {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
 func cmdAdd(args []string) {
 	needInit()
 	needCommand = true
@@ -556,6 +567,7 @@ func cmdAdd(args []string) {
 			pkgs, args = append(pkgs, a), args[1:]
 		}
 	}
+	pkgs = once(pkgs)
 	if len(pkgs) == 0 {
 		die("usage: agentenv add <package>..  |  add <name> --url <public download address> [--patch]")
 	}
@@ -606,6 +618,7 @@ func cmdAdd(args []string) {
 
 func cmdRemove(args []string) {
 	needInit()
+	args = once(args)
 	if len(args) == 0 {
 		die("usage: agentenv remove <name>...")
 	}

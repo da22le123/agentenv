@@ -323,6 +323,23 @@ func TestRemove(t *testing.T) { // cmd_remove
 	}
 }
 
+// A name given twice counts once. The script writes "L1 add jq jq", and its remove stops at the second `rm`
+// with the first entry already deleted from the working tree.
+func TestRepeatedNamesCountOnce(t *testing.T) {
+	h := initHost(t, "")
+	h.ok("developer", "add", "jq", "fd", "jq").wantOut(t, done("L1 add jq fd", "developer"))
+	h.ok("agent", "add", "yq", "yq", "--url", yq1).wantOut(t, done("L1 add yq (url)", "agent"))
+	r := h.ok("agent", "remove", "fd", "fd") // guarded: a request
+	if !strings.Contains(r.out, "approval: remove fd.\n") {
+		t.Errorf("request: %s", r.out)
+	}
+	h.ok("developer", "deny", h.pending()[0])
+	h.ok("developer", "remove", "jq", "jq", "fd", "jq").wantOut(t, done("L1 remove jq fd", "developer"))
+	if h.bins() != "yq" || h.git("status", "--porcelain") != "" {
+		t.Errorf("commands %q, status %q", h.bins(), h.git("status", "--porcelain"))
+	}
+}
+
 func TestUpdate(t *testing.T) { // cmd_update, latest_rev
 	h := initHost(t, "")
 	h.ok("agent", "add", "jq", "ripgrep")
