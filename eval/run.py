@@ -16,6 +16,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
+TOOL_DIR = os.environ.get("AGENTENV_TOOL_DIR") or str(ROOT)   # directory that holds the `agentenv` program (default: the bash script here)
 TOKEN = Path.home() / ".config/agentenv/claude-token"
 IMAGE = "agentenv-eval"
 ARMS = {
@@ -33,7 +34,7 @@ class Host:
         docker("rm", "-f", name)
         env = [x for k, v in ARMS[arm].items() for x in ("-e", f"{k}={v}")] + ["-e", f"MODEL={model}"]
         r = docker("run", "-d", "--name", name, *env,
-                   "-v", f"{ROOT}:/tool:ro", "-v", f"{HERE}/incontainer:/t:ro", "-v", f"{HERE}/fixtures:/fixtures:ro",
+                   "-v", f"{TOOL_DIR}:/tool:ro", "-v", f"{HERE}/incontainer:/t:ro", "-v", f"{HERE}/fixtures:/fixtures:ro",
                    "-v", f"{out}:/out", "-v", f"{TOKEN}:/run/claude-token:ro", IMAGE, "sleep", "infinity")
         if r.returncode: raise RuntimeError("docker run: " + r.stderr[-300:])
     def x(self, *cmd, timeout=900):
